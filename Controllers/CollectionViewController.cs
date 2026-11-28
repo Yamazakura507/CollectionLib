@@ -495,8 +495,10 @@ public sealed class CollectionViewController
 
     private static void ReplaceOrder<T>(List<T> target, IEnumerable<T> desired)
     {
+        List<T> replacement = desired.ToList();
+
         target.Clear();
-        target.AddRange(desired);
+        target.AddRange(replacement);
     }
 
     private static void MoveItem<T>(IList<T> items, int oldIndex, int newIndex)

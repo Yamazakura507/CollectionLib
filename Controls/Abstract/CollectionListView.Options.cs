@@ -201,13 +201,20 @@ public abstract partial class CollectionListView<
                     SortParameterNameSelector(parameter),
                     GetIcon(resourceKey, iconFile),
                     () => CycleSort(parameter),
-                    AddDivider: sortParameterOrder.Skip(index + 1).Any(IsSortParameterAvailable),
-                    ReorderAction: ReorderSortParameters,
-                    IsAvailable: () => IsSortParameterAvailable(parameter));
+                    AddDivider: index != sortParameterOrder.Count - 1,
+                    ReorderAction: ReorderSortParameters);
             })
             .ToArray();
 
-        AddPopupOptionSection("Критерии сортировки", sortOptions, addDivider: false);
+        AddCollapsibleSection(
+            "Критерии сортировки",
+            section =>
+            {
+                foreach (CollectionListOptionDescriptor option in sortOptions)
+                    AddPopupOption(section, option);
+            },
+            initiallyExpanded: false,
+            addDivider: false);
 
         ImageButton clearButton = CreateIconButton(CollectionListImageKeys.ListReset, "list_reset.svg", "Очистить сортировку", 34);
 
@@ -740,10 +747,15 @@ public abstract partial class CollectionListView<
 
     private void SynchronizeSortParameterOrder()
     {
-        if (viewController is null || hasSynchronizedSortParameterOrder) return;
+        if (viewController is null) return;
+        if (!hasSynchronizedSortParameterOrder)
+        {
+            hasSynchronizedSortParameterOrder = true;
 
-        hasSynchronizedSortParameterOrder = true;
-        viewController.SynchronizeSortParameterOrder();
+            viewController.SynchronizeSortParameterOrder();
+        }
+
+        sortParameterOrder = viewController.SortParameterOrder;
     }
 
     private void ReorderSortParameters(int oldIndex, int newIndex) => viewController?.ReorderSortParameters(oldIndex, newIndex);
