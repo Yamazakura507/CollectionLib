@@ -19,10 +19,10 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-    <ProjectReference Include="..\SortingLib\SortLib.csproj" />
     <ProjectReference Include="..\GroupLib\GroupLib.csproj" />
-    <ProjectReference Include="..\WhereLib\WhereLib.csproj" />
     <ProjectReference Include="..\ResourcesLib\ResourcesLib.csproj" />
+    <ProjectReference Include="..\SortingLib\SortLib.csproj" />
+    <ProjectReference Include="..\WhereLib\WhereLib.csproj" />
   </ItemGroup>
 
   <ItemGroup>
