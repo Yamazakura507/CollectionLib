@@ -2,8 +2,9 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using CollectionLib.Collections;
 using CollectionLib.Controllers;
-using CollectionLib.Enums;
 using CollectionLib.Resources.ExtensionResources;
+using PagingLib.Enums;
+using PagingLib.Models;
 using GroupLib.Models;
 using Microsoft.Maui.Controls.Shapes;
 using SortLib.Enums;
@@ -32,6 +33,7 @@ public abstract partial class CollectionListView<
     private readonly Dictionary<TItem, View> itemViews = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<TItem> observedItems = new(ReferenceEqualityComparer.Instance);
     private bool hasRenderedGroupedView;
+    private PagingController<TItem>? pagingController;
 
     /// <summary>
     /// Initializes the generic collection list and configures its available search, sort, filter, and grouping parameters.
@@ -70,8 +72,14 @@ public abstract partial class CollectionListView<
         groupParameterOrder = GroupParameterValues.ToList();
         selectedSearchParameters = SearchParameterValues.Take(1).ToHashSet();
 
-        ConfigureListBackground(ListViewportBorder, ListBackgroundImage, null, MessagesScroll, MessagesHost);
         WireControlEvents();
+
+        PreviousPageNavigationButton.Clicked += PreviousPageNavigationButtonOnClicked;
+        NextPageNavigationButton.Clicked += NextPageNavigationButtonOnClicked;
+        MessagesScroll.Scrolled += MessagesScrollOnScrolled;
+        MessagesScroll.SizeChanged += MessagesViewportOnSizeChanged;
+        MessagesHost.SizeChanged += MessagesViewportOnSizeChanged;
+
         UpdateIcons();
         UpdateHeader();
         UpdateSearchSettingsVisuals();
@@ -239,7 +247,7 @@ public abstract partial class CollectionListView<
     protected override void OnCollectionSourceChanged(NotifyCollectionChangedEventArgs e)
     {
         RefreshItemViews();
-        RenderItems();
+        RefreshPagingItems();
         UpdateAppliedIndicators();
         OnSourceCollectionChanged();
     }
@@ -250,11 +258,11 @@ public abstract partial class CollectionListView<
     /// <param name="e">The filtered-item collection change notification.</param>
     protected override void OnFilteredItemsChanged(NotifyCollectionChangedEventArgs e)
     {
-        if (ItemsSource?.GroupRules.Count == 0) RenderItems();
-
+        RefreshPagingItems();
         UpdateAppliedIndicators();
         OnFilteredCollectionChanged();
     }
+
 
     /// <summary>
     /// Refreshes grouped rendering when the source collection group structure changes.
@@ -267,16 +275,6 @@ public abstract partial class CollectionListView<
                 TFilterRule, TSearchRule, TGroupRule, TSortRule>.Groups)
             && ItemsSource is not null
             && (ItemsSource.GroupRules.Count > 0 || hasRenderedGroupedView)) RenderItems();
-    }
-
-    /// <summary>
-    /// Rebuilds grouped items using the newly selected group presentation mode.
-    /// </summary>
-    protected override void OnGroupDisplayModeChanged()
-    {
-        RenderItems();
-        base.OnGroupDisplayModeChanged();
-        UpdateViewOptionStates();
     }
 
     /// <summary>
@@ -293,6 +291,92 @@ public abstract partial class CollectionListView<
     /// Called after search, filter, sort, group or source state changes.
     /// </summary>
     protected virtual void OnCollectionControllerStateChanged() { }
+
+    protected override void OnPagingModeChanged(PagingMode mode)
+    {
+        base.OnPagingModeChanged(mode);
+        AttachPagingController();
+        RenderItems();
+    }
+
+    private void AttachPagingController()
+    {
+        if (pagingController is not null) pagingController.Changed -= PagingControllerOnChanged;
+
+        pagingController = null;
+
+        if (ItemsSource is not null)
+        {
+            pagingController = new PagingController<TItem>(PagingMode, ItemsSource.PaginationSettings, ItemsSource.HotScrollSettings);
+            
+            pagingController.SetItems(ItemsSource.FilteredItems);
+
+            pagingController.Changed += PagingControllerOnChanged;
+        }
+
+        UpdatePagingFooterContainer();
+    }
+
+    private void RefreshPagingItems()
+    {
+        if (ItemsSource is null)
+        {
+            AttachPagingController();
+
+            return;
+        }
+
+        if (pagingController is null || pagingController.Mode != PagingMode)
+        {
+            AttachPagingController();
+
+            return;
+        }
+
+        pagingController.SetItems(ItemsSource.FilteredItems);
+    }
+
+    private void PagingControllerOnChanged(object? sender, EventArgs e)
+    {
+        void Refresh()
+        {
+            RenderItems();
+            UpdatePagingFooterContainer();
+
+            if (PagingMode == PagingMode.Pagination) _ = MessagesScroll.ScrollToAsync(0, 0, animated: false);
+        }
+
+        if (Dispatcher.IsDispatchRequired) Dispatcher.Dispatch(Refresh);
+        else Refresh();
+    }
+
+    private void UpdatePagingFooterContainer()
+    {
+        bool show = PagingMode == PagingMode.Pagination && pagingController is { PageCount: > 0 };
+
+        PagingFooterContainer.IsVisible = show;
+        PreviousPageNavigationButton.IsEnabled = pagingController?.HasPreviousPage == true;
+        NextPageNavigationButton.IsEnabled = pagingController?.HasNextPage == true;
+        CurrentPageIndicator.Text = pagingController is null
+            ? string.Empty
+            : $"Страница {pagingController.CurrentPageNumber} из {pagingController.PageCount}";
+    }
+
+    private void PreviousPageNavigationButtonOnClicked(object? sender, EventArgs e) => pagingController?.PreviousPage();
+
+    private void NextPageNavigationButtonOnClicked(object? sender, EventArgs e) => pagingController?.NextPage();
+
+    private void MessagesScrollOnScrolled(object? sender, ScrolledEventArgs e)
+    {
+        pagingController?.TryLoadMore(e.ScrollY, MessagesHost.Height, MessagesScroll.Height);
+    }
+
+    private void MessagesViewportOnSizeChanged(object? sender, EventArgs e)
+    {
+        if (PagingMode != PagingMode.HotScrolling) return;
+
+        pagingController?.TryLoadMore(MessagesScroll.ScrollY, MessagesHost.Height, MessagesScroll.Height);
+    }
 
     private static void OnItemsSourceChanged(BindableObject bindable, object oldValue, object newValue)
     {
@@ -337,7 +421,6 @@ public abstract partial class CollectionListView<
 
         itemViews.Clear();
 
-        ClearItemBackgroundSurfaces();
 
         sortParameterOrder = SortParameterValues.ToList();
         groupParameterOrder = GroupParameterValues.ToList();
@@ -359,6 +442,7 @@ public abstract partial class CollectionListView<
             ownedSearchRules = viewController.OwnedSearchRules;
         }
 
+        AttachPagingController();
         RefreshItemViews();
         RenderItems();
         OnItemsSourceReplaced();
@@ -372,8 +456,7 @@ public abstract partial class CollectionListView<
 
             observedItems.Clear();
             itemViews.Clear();
-            ClearItemBackgroundSurfaces();
-
+    
             return;
         }
 
@@ -396,7 +479,6 @@ public abstract partial class CollectionListView<
 
             itemViews.Remove(staleItem);
 
-            if (staleView is Border border) UnregisterItemBackgroundSurface(border);
         }
     }
 
@@ -411,20 +493,11 @@ public abstract partial class CollectionListView<
     {
         if (itemViews.TryGetValue(item, out View? cached)) return cached;
 
-        View itemView = WrapItemView(item, CreateItemView(item));
-        Border surface = new()
-        {
-            Padding = new Thickness(7, 4),
-            StrokeThickness = 0,
-            BackgroundColor = Colors.Transparent,
-            StrokeShape = new RoundRectangle { CornerRadius = 9 },
-            Content = itemView
-        };
+        View view = WrapItemView(item, CreateItemView(item));
 
-        RegisterItemBackgroundSurface(surface);
-        itemViews.Add(item, surface);
+        itemViews.Add(item, view);
 
-        return surface;
+        return view;
     }
 
     /// <summary>
@@ -442,38 +515,41 @@ public abstract partial class CollectionListView<
         MessagesHost.Children.Clear();
         MessagesHost.Children.Add(EmptyStateLabel);
 
-        if (ItemsSource is null)
+        if (ItemsSource is null || pagingController is null)
         {
             hasRenderedGroupedView = false;
             EmptyStateLabel.Text = "Нет элементов";
             EmptyStateLabel.IsVisible = true;
 
+            UpdatePagingFooterContainer();
+
             return;
         }
 
+        IReadOnlyList<TItem> visibleItems = pagingController.VisibleItems;
         hasRenderedGroupedView = ItemsSource.GroupRules.Count > 0;
         bool hasItems = false;
 
         if (hasRenderedGroupedView)
         {
-            for (int index = 0; index < ItemsSource.Groups.Count; index++)
+            IReadOnlyList<GroupNode<TItem, TGroupParameter>> visibleGroups = ItemsSource.CreateGroups(visibleItems);
+
+            for (int index = 0; index < visibleGroups.Count; index++)
             {
-                GroupNode<TItem, TGroupParameter> group = ItemsSource.Groups[index];
+                GroupNode<TItem, TGroupParameter> group = visibleGroups[index];
                 Func<bool, ImageSource> getChevron = expanded => GetIcon(
                     expanded ? CollectionListImageKeys.ListChevronDown : CollectionListImageKeys.ListChevronRight,
                     expanded ? "list_chevron_down.svg" : "list_chevron_right.svg");
 
-                MessagesHost.Children.Add(GroupDisplayMode == CollectionGroupDisplayMode.Blocks
-                    ? CreateBlockGroupView(group, 0, GetOrCreateItemSurface, GroupParameterNameSelector, GroupValueFormatter, getChevron)
-                    : CreateLineGroupView(group, 0, index == ItemsSource.Groups.Count - 1, 
-                GetOrCreateItemSurface, GroupParameterNameSelector, GroupValueFormatter, getChevron));
+                MessagesHost.Children.Add(CreateBlockGroupView(
+                    group, 0, GetOrCreateItemSurface, GroupParameterNameSelector, GroupValueFormatter, getChevron));
 
                 hasItems = true;
             }
         }
         else
         {
-            foreach (TItem item in ItemsSource.FilteredItems)
+            foreach (TItem item in visibleItems)
             {
                 MessagesHost.Children.Add(GetOrCreateItemSurface(item));
 
@@ -481,7 +557,14 @@ public abstract partial class CollectionListView<
             }
         }
 
-        EmptyStateLabel.Text = ItemsSource.Count == 0 ? "Нет элементов" : "Нет элементов по выбранным условиям";
+        EmptyStateLabel.Text = ItemsSource.Count == 0
+            ? "Нет элементов"
+            : pagingController.TotalItems == 0
+                ? "Нет элементов по выбранным условиям"
+                : "Нет элементов для отображения";
         EmptyStateLabel.IsVisible = !hasItems;
+
+        UpdatePagingFooterContainer();
     }
+
 }

@@ -6,7 +6,6 @@ using SortLib.Models;
 using WhereLib.Models;
 using CollectionLib.Resources.ExtensionResources;
 using CollectionLib.Controls.Components;
-using CollectionLib.Controls.Components.Picker;
 using CollectionLib.Enums;
 
 namespace CollectionLib.Controls.Abstract;
@@ -35,23 +34,6 @@ public abstract partial class CollectionListView<
     /// Gets the reset button currently displayed for grouping options, if present.
     /// </summary>
     protected ImageButton? clearGroupButton;
-    /// <summary>
-    /// Gets the item color-picker panel currently hosted by the view popup, if present.
-    /// </summary>
-    protected View? itemColorPickerPanel;
-    /// <summary>
-    /// Gets the list color-picker panel currently hosted by the view popup, if present.
-    /// </summary>
-    protected View? listColorPickerPanel;
-    /// <summary>
-    /// Gets the list background image picker currently hosted by the view popup, if present.
-    /// </summary>
-    protected ListImagePickerView? listImagePickerPanel;
-    /// <summary>
-    /// Gets the status label associated with the list background image picker, if present.
-    /// </summary>
-    protected Label? listImageStatusLabel;
-
     /// <summary>
     /// Gets the kind of popup that is currently active.
     /// </summary>
@@ -83,11 +65,7 @@ public abstract partial class CollectionListView<
         clearSortButton = null;
         clearFilterButton = null;
         clearGroupButton = null;
-        itemColorPickerPanel = null;
-        listColorPickerPanel = null;
-        listImagePickerPanel = null;
-        listImageStatusLabel = null;
-        PopupPanel.WidthRequest = kind is PopupKind.SearchOptions or PopupKind.View ? 380 : 320;
+        PopupPanel.WidthRequest = kind == PopupKind.SearchOptions ? 380 : 320;
 
         if (kind == PopupKind.Central && position is not null) centralContextPosition = position;
         else if (kind == PopupKind.Central && position is null) position = centralContextPosition;
@@ -115,9 +93,6 @@ public abstract partial class CollectionListView<
             case PopupKind.Group:
                 OnBuildGroupContext();
                 break;
-            case PopupKind.View:
-                OnBuildViewContext();
-                break;
         }
 
         PopupLayer.IsVisible = true;
@@ -142,7 +117,6 @@ public abstract partial class CollectionListView<
         PopupKind.Sort => "Сортировка",
         PopupKind.Filter => "Фильтрация",
         PopupKind.Group => "Группировка",
-        PopupKind.View => "Вид и фон",
         _ => string.Empty
     };
 
@@ -164,7 +138,7 @@ public abstract partial class CollectionListView<
             || PopupLayer.Height <= 0) return;
 
         const double edge = 8;
-        double width = kind is PopupKind.SearchOptions or PopupKind.View ? 380 : 320;
+        double width = kind == PopupKind.SearchOptions ? 380 : 320;
         double x = Math.Clamp(anchor.X + 4, edge, Math.Max(edge, PopupLayer.Width - width - edge));
         double y = Math.Clamp(anchor.Y + 4, edge, Math.Max(edge, PopupLayer.Height - 150 - edge));
         double availableHeight = Math.Max(120, PopupLayer.Height - y - edge);
@@ -204,7 +178,6 @@ public abstract partial class CollectionListView<
         if (clearFilterButton is not null) clearFilterButton.IsVisible = HasFilters;
         if (clearGroupButton is not null) clearGroupButton.IsVisible = HasGrouping;
 
-        OnPopupOptionAvailabilityChanged();
     }
 
     /// <summary>

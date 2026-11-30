@@ -7,6 +7,7 @@ using SortLib.Collections;
 using SortLib.Models;
 using WhereLib.Models;
 using WhereLib.Services;
+using PagingLib.Models;
 
 namespace CollectionLib.Collections;
 
@@ -69,9 +70,36 @@ public abstract class CollectionViewCollection
     /// </summary>
     public ReadOnlyObservableCollection<TItem> FilteredItems => filteredItemsView;
     /// <summary>
-    /// Current hierarchical grouping snapshot.
+    /// Current hierarchical grouping snapshot for the complete filtered collection.
     /// </summary>
     public IReadOnlyList<GroupNode<TItem, TGroupParameter>> Groups => groups;
+
+    /// <summary>
+    /// Optional settings for explicit page-based navigation.
+    /// Set either this property or <see cref="HotScrollSettings"/>, but not both.
+    /// </summary>
+    public PaginationSettings? PaginationSettings { get; set; }
+
+    /// <summary>
+    /// Optional settings for incremental loading during scrolling.
+    /// Set either this property or <see cref="PaginationSettings"/>, but not both.
+    /// </summary>
+    public HotScrollSettings? HotScrollSettings { get; set; }
+
+    /// <summary>
+    /// Builds a grouping snapshot for the supplied visible slice.
+    /// This is used by paged list controls so groups do not include items from other pages.
+    /// </summary>
+    /// <param name="items">The already filtered and sorted items to group.</param>
+    /// <returns>The group hierarchy for the supplied items.</returns>
+    public IReadOnlyList<GroupNode<TItem, TGroupParameter>> CreateGroups(IEnumerable<TItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        return groupRules.Count == 0
+            ? Array.Empty<GroupNode<TItem, TGroupParameter>>()
+            : items.Group(groupRules, groupKeySelector);
+    }
 
     /// <summary>
     /// Shared search options. Changes automatically refresh the view.

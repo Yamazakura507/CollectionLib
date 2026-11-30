@@ -95,7 +95,6 @@ public abstract partial class CollectionListView<
         SortButton.Clicked += (_, _) => OnSortRequested();
         FilterButton.Clicked += (_, _) => OnFilterRequested();
         GroupButton.Clicked += (_, _) => OnGroupRequested();
-        ViewButton.Clicked += (_, _) => OnViewRequested();
         ClearHistoryButton.Clicked += ClearHistoryButtonOnClicked;
         SearchEntry.TextChanged += SearchEntryOnTextChanged;
         SearchEntry.Focused += SearchEntryOnFocused;
@@ -127,7 +126,6 @@ public abstract partial class CollectionListView<
         SortButton.Source = GetIcon(CollectionListImageKeys.ListSort, "list_sort.svg");
         FilterButton.Source = GetIcon(CollectionListImageKeys.ListFilter, "list_filter.svg");
         GroupButton.Source = GetIcon(CollectionListImageKeys.ListGroup, "list_group.svg");
-        ViewButton.Source = GetIcon(CollectionListImageKeys.ListView, "list_view.svg");
         ClearHistoryButton.Source = GetIcon(CollectionListImageKeys.ListClearHistory, "list_clear_history.svg");
         SearchOptionsButton.Source = GetIcon(CollectionListImageKeys.ListSearchOptions, "list_search_options.svg");
         SearchClearButton.Source = GetIcon(CollectionListImageKeys.ListClose, "list_close.svg");
@@ -136,7 +134,6 @@ public abstract partial class CollectionListView<
         ToolTipProperties.SetText(SortButton, "Сортировка");
         ToolTipProperties.SetText(FilterButton, "Фильтр");
         ToolTipProperties.SetText(GroupButton, "Группировка");
-        ToolTipProperties.SetText(ViewButton, "Вид и фон");
         ToolTipProperties.SetText(ClearHistoryButton, "Очистить историю");
         ToolTipProperties.SetText(SearchOptionsButton, "Параметры поиска");
         ToolTipProperties.SetText(SearchClearButton, "Очистить поисковый запрос");
@@ -172,10 +169,6 @@ public abstract partial class CollectionListView<
     /// Provides a hook invoked when the group action is requested.
     /// </summary>
     protected virtual void OnGroupRequested() { }
-    /// <summary>
-    /// Provides a hook invoked when the view and background action is requested.
-    /// </summary>
-    protected virtual void OnViewRequested() { }
     /// <summary>
     /// Provides a hook invoked when the search settings action is requested.
     /// </summary>

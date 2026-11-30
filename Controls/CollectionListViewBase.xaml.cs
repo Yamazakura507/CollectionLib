@@ -12,8 +12,7 @@ using CollectionLib.Models;
 using CollectionLib.Models.Popup;
 using CollectionLib.Controls.Components.Group;
 using CollectionLib.Resources.ExtensionResources;
-using CollectionLib.Models.Draw;
-using CollectionLib.Models.Animators;
+using PagingLib.Enums;
 
 namespace CollectionLib.Controls;
 
@@ -26,17 +25,14 @@ public abstract partial class CollectionListViewBase : ContentView
 {
     private const string PopupReorderPayloadKey = "CollectionListViewBase.ReorderPayload";
 
-    private readonly GradientBrushMotionAnimator itemBackgroundMotionAnimator;
-    private readonly GradientBrushMotionAnimator listBackgroundMotionAnimator;
-    private readonly HashSet<VisualElement> itemBackgroundSurfaces = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<VisualElement> transitioningGroups = new(ReferenceEqualityComparer.Instance);
     private INotifyCollectionChanged? observedSourceCollection;
     private INotifyCollectionChanged? observedFilteredItems;
     private INotifyPropertyChanged? observedSourceProperties;
-    private Border? listViewportBorder;
-    private Image? listBackgroundImage;
-    private List<(VisualElement Element, Color Light, Color Dark)> themedBackgroundSurfaces = [];
-    private VisualElement[] transparentBackgroundSurfaces = [];
+
+    protected Button PreviousPageNavigationButton => PreviousPageButton;
+    protected Button NextPageNavigationButton => NextPageButton;
+    protected Label CurrentPageIndicator => PageIndicator;
+    protected HorizontalStackLayout PagingFooterContainer => PagingFooter;
 
     /// <summary>
     /// Gets a theme-aware foreground color for popup text.
@@ -73,30 +69,12 @@ public abstract partial class CollectionListViewBase : ContentView
     }
 
     /// <summary>
-    /// Gets or sets the animation used when the search panel appears or disappears.
+    /// Gets or sets the fixed display mode used by this list. The default is incremental hot scrolling.
     /// </summary>
-    public CollectionSearchEffect SearchEffect
+    public PagingMode PagingMode
     {
-        get => (CollectionSearchEffect)GetValue(SearchEffectProperty);
-        set => SetValue(SearchEffectProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets the presentation mode used for collection groups.
-    /// </summary>
-    public CollectionGroupDisplayMode GroupDisplayMode
-    {
-        get => (CollectionGroupDisplayMode)GetValue(GroupDisplayModeProperty);
-        set => SetValue(GroupDisplayModeProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets the animation used when a group expands or collapses.
-    /// </summary>
-    public CollectionGroupExpandEffect GroupExpandEffect
-    {
-        get => (CollectionGroupExpandEffect)GetValue(GroupExpandEffectProperty);
-        set => SetValue(GroupExpandEffectProperty, value);
+        get => (PagingMode)GetValue(PagingModeProperty);
+        set => SetValue(PagingModeProperty, value);
     }
 
     /// <summary>
@@ -152,97 +130,6 @@ public abstract partial class CollectionListViewBase : ContentView
     }
 
     /// <summary>
-    /// Background mode applied to each item.
-    /// </summary>
-    public CollectionItemBackgroundMode ItemBackgroundMode
-    {
-        get => (CollectionItemBackgroundMode)GetValue(ItemBackgroundModeProperty);
-        set => SetValue(ItemBackgroundModeProperty, value);
-    }
-
-    /// <summary>
-    /// Custom item surface color.
-    /// </summary>
-    public Color ItemBackgroundColor
-    {
-        get => (Color)GetValue(ItemBackgroundColorProperty);
-        set => SetValue(ItemBackgroundColorProperty, value);
-    }
-
-    /// <summary>
-    /// Custom item surface brush. A gradient takes precedence over ItemBackgroundColor.
-    /// </summary>
-    public Brush? ItemBackgroundBrush
-    {
-        get => (Brush?)GetValue(ItemBackgroundBrushProperty);
-        set => SetValue(ItemBackgroundBrushProperty, value);
-    }
-
-    /// <summary>
-    /// Motion effect applied when the item background uses a linear gradient.
-    /// </summary>
-    public GradientMotionMode ItemGradientMotionMode
-    {
-        get => (GradientMotionMode)GetValue(ItemGradientMotionModeProperty);
-        set => SetValue(ItemGradientMotionModeProperty, value);
-    }
-
-    /// <summary>
-    /// Background mode applied to the complete list viewport.
-    /// </summary>
-    public CollectionListBackgroundMode ListBackgroundMode
-    {
-        get => (CollectionListBackgroundMode)GetValue(ListBackgroundModeProperty);
-        set => SetValue(ListBackgroundModeProperty, value);
-    }
-
-    /// <summary>
-    /// Custom list viewport color.
-    /// </summary>
-    public Color ListBackgroundColor
-    {
-        get => (Color)GetValue(ListBackgroundColorProperty);
-        set => SetValue(ListBackgroundColorProperty, value);
-    }
-
-    /// <summary>
-    /// Custom viewport brush. A gradient takes precedence over ListBackgroundColor.
-    /// </summary>
-    public Brush? ListBackgroundBrush
-    {
-        get => (Brush?)GetValue(ListBackgroundBrushProperty);
-        set => SetValue(ListBackgroundBrushProperty, value);
-    }
-
-    /// <summary>
-    /// Motion effect applied when the list viewport background uses a linear gradient.
-    /// </summary>
-    public GradientMotionMode ListGradientMotionMode
-    {
-        get => (GradientMotionMode)GetValue(ListGradientMotionModeProperty);
-        set => SetValue(ListGradientMotionModeProperty, value);
-    }
-
-    /// <summary>
-    /// Image source used when <see cref="ListBackgroundMode"/> is Image.
-    /// </summary>
-    public ImageSource? ListBackgroundImageSource
-    {
-        get => (ImageSource?)GetValue(ListBackgroundImageSourceProperty);
-        set => SetValue(ListBackgroundImageSourceProperty, value);
-    }
-
-    /// <summary>
-    /// Gets or sets optional per-list persistence settings for the background image and brushes.
-    /// When omitted, the background is not persisted.
-    /// </summary>
-    public SavingsBackgroundOptions? SavingsBackgroundOptions
-    {
-        get => (SavingsBackgroundOptions?)GetValue(SavingsBackgroundOptionsProperty);
-        set => SetValue(SavingsBackgroundOptionsProperty, value);
-    }
-
-    /// <summary>
     /// Identifies the <see cref="AdditionalHeaderContent"/> bindable property.
     /// </summary>
     public static readonly BindableProperty AdditionalHeaderContentProperty =
@@ -255,28 +142,6 @@ public abstract partial class CollectionListViewBase : ContentView
         BindableProperty.Create(nameof(ViewController), typeof(ICollectionListViewController),
             typeof(CollectionListViewBase), default(ICollectionListViewController),
             propertyChanged: OnViewControllerChanged);
-
-    /// <summary>
-    /// Identifies the <see cref="SearchEffect"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty SearchEffectProperty =
-        BindableProperty.Create(nameof(SearchEffect), typeof(CollectionSearchEffect),
-            typeof(CollectionListViewBase), CollectionSearchEffect.Fade);
-
-    /// <summary>
-    /// Identifies the <see cref="GroupDisplayMode"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty GroupDisplayModeProperty =
-        BindableProperty.Create(nameof(GroupDisplayMode), typeof(CollectionGroupDisplayMode),
-            typeof(CollectionListViewBase), CollectionGroupDisplayMode.Blocks,
-            propertyChanged: OnGroupDisplayModeChanged);
-
-    /// <summary>
-    /// Identifies the <see cref="GroupExpandEffect"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty GroupExpandEffectProperty =
-        BindableProperty.Create(nameof(GroupExpandEffect), typeof(CollectionGroupExpandEffect),
-            typeof(CollectionListViewBase), CollectionGroupExpandEffect.Fade);
 
     /// <summary>
     /// Identifies the <see cref="Title"/> bindable property.
@@ -297,151 +162,16 @@ public abstract partial class CollectionListViewBase : ContentView
         BindableProperty.Create(nameof(DockTitleText), typeof(string), typeof(CollectionListViewBase), string.Empty, propertyChanged: OnHeaderConfigurationChanged);
 
     /// <summary>
-    /// Identifies the <see cref="ItemBackgroundMode"/> bindable property.
+    /// Identifies the <see cref="PagingMode"/> bindable property.
     /// </summary>
-    public static readonly BindableProperty ItemBackgroundModeProperty =
-        BindableProperty.Create(nameof(ItemBackgroundMode), typeof(CollectionItemBackgroundMode),
-            typeof(CollectionListViewBase), CollectionItemBackgroundMode.Automatic,
+    public static readonly BindableProperty PagingModeProperty =
+        BindableProperty.Create(
+            nameof(PagingMode),
+            typeof(PagingMode),
+            typeof(CollectionListViewBase),
+            PagingMode.HotScrolling,
             propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.RefreshItemBackgroundSurfaces();
-                control.OnItemBackgroundConfigurationChanged();
-                control.ConfigureItemBackgroundMotion();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ItemBackgroundColor"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ItemBackgroundColorProperty =
-        BindableProperty.Create(nameof(ItemBackgroundColor), typeof(Color),
-            typeof(CollectionListViewBase), CollectionListColors.Get("ItemSurfaceLight"),
-            propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                if (!Equals(oldValue, newValue)) control.ItemBackgroundBrush = null;
-
-                control.RefreshItemBackgroundSurfaces();
-                control.OnItemBackgroundConfigurationChanged();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ItemBackgroundBrush"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ItemBackgroundBrushProperty =
-        BindableProperty.Create(nameof(ItemBackgroundBrush), typeof(Brush), typeof(CollectionListViewBase),
-            default(Brush), propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.RefreshItemBackgroundSurfaces();
-                control.OnItemBackgroundConfigurationChanged();
-                control.ConfigureItemBackgroundMotion();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ItemGradientMotionMode"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ItemGradientMotionModeProperty =
-        BindableProperty.Create(nameof(ItemGradientMotionMode), typeof(GradientMotionMode),
-            typeof(CollectionListViewBase), GradientMotionMode.None,
-            propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.ConfigureItemBackgroundMotion();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ListBackgroundMode"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ListBackgroundModeProperty =
-        BindableProperty.Create(nameof(ListBackgroundMode), typeof(CollectionListBackgroundMode),
-            typeof(CollectionListViewBase), CollectionListBackgroundMode.Base,
-            propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.ApplyListBackgroundConfiguration();
-                control.OnListBackgroundConfigurationChanged();
-                control.ConfigureListBackgroundMotion();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ListBackgroundColor"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ListBackgroundColorProperty =
-        BindableProperty.Create(nameof(ListBackgroundColor), typeof(Color),
-            typeof(CollectionListViewBase), CollectionListColors.Get("ListSurfaceLight"),
-            propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                if (!Equals(oldValue, newValue)) control.ListBackgroundBrush = null;
-
-                control.ApplyListBackgroundConfiguration();
-                control.OnListBackgroundConfigurationChanged();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ListBackgroundBrush"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ListBackgroundBrushProperty =
-        BindableProperty.Create(nameof(ListBackgroundBrush), typeof(Brush), typeof(CollectionListViewBase),
-            default(Brush), propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.ApplyListBackgroundConfiguration();
-                control.OnListBackgroundConfigurationChanged();
-                control.ConfigureListBackgroundMotion();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ListGradientMotionMode"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ListGradientMotionModeProperty =
-        BindableProperty.Create(nameof(ListGradientMotionMode), typeof(GradientMotionMode),
-            typeof(CollectionListViewBase), GradientMotionMode.None,
-            propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.ConfigureListBackgroundMotion();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="ListBackgroundImageSource"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty ListBackgroundImageSourceProperty =
-        BindableProperty.Create(nameof(ListBackgroundImageSource), typeof(ImageSource),
-            typeof(CollectionListViewBase), default(ImageSource),
-            propertyChanged: (bindable, oldValue, newValue) =>
-            {
-                CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-                control.ApplyListBackgroundConfiguration();
-                control.OnListBackgroundConfigurationChanged();
-                control.QueueBackgroundPersistence();
-            });
-
-    /// <summary>
-    /// Identifies the <see cref="SavingsBackgroundOptions"/> bindable property.
-    /// </summary>
-    public static readonly BindableProperty SavingsBackgroundOptionsProperty =
-        BindableProperty.Create(nameof(SavingsBackgroundOptions), typeof(SavingsBackgroundOptions),
-            typeof(CollectionListViewBase), default(SavingsBackgroundOptions),
-            propertyChanged: OnSavingsBackgroundOptionsChanged);
+                ((CollectionListViewBase)bindable).OnPagingModeChanged((PagingMode)newValue));
 
     /// <summary>
     /// Gets the registered popup option visuals, indexed by descriptor key.
@@ -456,63 +186,7 @@ public abstract partial class CollectionListViewBase : ContentView
     /// <summary>
     /// Initializes the shared XAML resources used by popup controls.
     /// </summary>
-    protected CollectionListViewBase()
-    {
-        InitializeComponent();
-
-        itemBackgroundMotionAnimator = new GradientBrushMotionAnimator(Dispatcher);
-        listBackgroundMotionAnimator = new GradientBrushMotionAnimator(Dispatcher);
-    }
-
-    /// <summary>
-    /// Configures the item and list background animations after the MAUI handler is attached.
-    /// </summary>
-    protected override void OnHandlerChanged()
-    {
-        base.OnHandlerChanged();
-        ConfigureItemBackgroundMotion();
-        ConfigureListBackgroundMotion();
-    }
-
-    /// <summary>
-    /// Stops background animations before the MAUI handler is detached.
-    /// </summary>
-    /// <param name="args">The handler transition details.</param>
-    protected override void OnHandlerChanging(HandlerChangingEventArgs args)
-    {
-        if (args.NewHandler is null)
-        {
-            itemBackgroundMotionAnimator.Stop();
-            listBackgroundMotionAnimator.Stop();
-        }
-
-        base.OnHandlerChanging(args);
-    }
-
-    /// <summary>
-    /// Reconfigures background animations when the control visibility changes.
-    /// </summary>
-    /// <param name="propertyName">The name of the changed bindable property.</param>
-    protected override void OnPropertyChanged(string? propertyName = null)
-    {
-        base.OnPropertyChanged(propertyName);
-
-        if (propertyName == IsVisibleProperty.PropertyName)
-        {
-            ConfigureItemBackgroundMotion();
-            ConfigureListBackgroundMotion();
-        }
-    }
-
-    private void ConfigureItemBackgroundMotion() => itemBackgroundMotionAnimator.Configure(
-        ItemBackgroundBrush,
-        ItemGradientMotionMode,
-        Handler is not null && IsVisible && ItemBackgroundMode == CollectionItemBackgroundMode.Custom);
-
-    private void ConfigureListBackgroundMotion() => listBackgroundMotionAnimator.Configure(
-        ListBackgroundBrush,
-        ListGradientMotionMode,
-        Handler is not null && IsVisible && ListBackgroundMode == CollectionListBackgroundMode.Custom);
+    protected CollectionListViewBase() =>  InitializeComponent();
 
     /// <summary>
     /// Creates a nested block-style group view from the shared GroupNode model.
@@ -557,97 +231,8 @@ public abstract partial class CollectionListViewBase : ContentView
         return view;
     }
 
-    /// <summary>
-    /// Creates a recursively nested line-style group view and its item rows.
-    /// </summary>
-    /// <typeparam name="TItem">The type of items contained in the group.</typeparam>
-    /// <typeparam name="TParameter">The enum type identifying the grouping parameter.</typeparam>
-    /// <param name="group">The group node to render.</param>
-    /// <param name="depth">The nesting depth used to indent the group.</param>
-    /// <param name="isLast">Indicates whether this group is the last child of its parent.</param>
-    /// <param name="createItemView">Creates the view for an item in the group.</param>
-    /// <param name="getParameterName">Gets the display name of the grouping parameter.</param>
-    /// <param name="formatGroupValue">Formats the value of the grouping parameter.</param>
-    /// <param name="getChevron">Gets the chevron image for the requested expanded state.</param>
-    /// <returns>The view representing the group and its descendants.</returns>
-    protected View CreateLineGroupView<TItem, TParameter>(
-        GroupNode<TItem, TParameter> group,
-        int depth,
-        bool isLast,
-        Func<TItem, View> createItemView,
-        Func<TParameter, string> getParameterName,
-        Func<TParameter, object?, string> formatGroupValue,
-        Func<bool, ImageSource> getChevron)
-        where TParameter : struct, Enum
-    {
-        ArgumentNullException.ThrowIfNull(group);
-        ArgumentNullException.ThrowIfNull(createItemView);
-        ArgumentNullException.ThrowIfNull(getParameterName);
-        ArgumentNullException.ThrowIfNull(formatGroupValue);
-        ArgumentNullException.ThrowIfNull(getChevron);
-
-        GroupLineView view = new();
-
-        view.LayoutRoot.Margin = new Thickness(depth * 3, 0, 0, 2);
-        view.Connector.Drawable = new RoundedTreeConnectorDrawable(GetTreeLineColor(depth), isLast);
-        view.TitleLabel.Text = $"{getParameterName(group.Parameter)}: {formatGroupValue(group.Parameter, group.Value)}";
-        view.CountLabel.Text = CountGroupItems(group).ToString();
-        view.Chevron.Source = getChevron(true);
-
-        int childCount = group.Children.Count + group.Items.Count;
-        int childIndex = 0;
-
-        foreach (GroupNode<TItem, TParameter> nested in group.Children)
-        {
-            view.ChildrenHost.Children.Add(CreateLineGroupView(
-                nested, depth + 1, childIndex == childCount - 1,
-                createItemView, getParameterName, formatGroupValue, getChevron));
-
-            childIndex++;
-        }
-
-        foreach (TItem item in group.Items)
-        {
-            view.ChildrenHost.Children.Add(CreateLineItemRow(item, depth + 1, childIndex == childCount - 1, createItemView));
-
-            childIndex++;
-        }
-
-        view.Header.GestureRecognizers.Add(new TapGestureRecognizer
-        {
-            Command = new Command(() => _ = ToggleGroupChildrenEffectAsync(view.ChildrenHost, expand =>
-            {
-                view.Chevron.Source = getChevron(expand);
-
-                ToolTipProperties.SetText(view.Header, expand ? "Collapse group" : "Expand group");
-            }))
-        });
-
-        ToolTipProperties.SetText(view.Header, "Collapse group");
-
-        return view;
-    }
-
-    private View CreateLineItemRow<TItem>(TItem item, int depth, bool isLast, Func<TItem, View> createItemView)
-    {
-        GroupLineItemRowView row = new();
-        row.Connector.Drawable = new RoundedTreeConnectorDrawable(GetTreeLineColor(depth), isLast);
-        row.ItemHost.Content = createItemView(item);
-
-        return row;
-    }
-
     private static int CountGroupItems<TItem, TParameter>(GroupNode<TItem, TParameter> group)
         where TParameter : struct, Enum => group.Items.Count + group.Children.Sum(CountGroupItems);
-
-    private static Color GetTreeLineColor(int depth)
-    {
-        Color[] palette = Application.Current?.RequestedTheme == AppTheme.Dark
-            ? CollectionListColors.GetPalette("TreeLineDark1", "TreeLineDark2", "TreeLineDark3")
-            : CollectionListColors.GetPalette("TreeLineLight1", "TreeLineLight2", "TreeLineLight3");
-
-        return palette[depth % palette.Length];
-    }
 
     /// <summary>
     /// Creates and attaches the generic controller for a collection and owns its change subscriptions.
@@ -712,6 +297,7 @@ public abstract partial class CollectionListViewBase : ContentView
         observedSourceProperties = null;
 
         ViewController?.Dispose();
+
         ViewController = null;
     }
 
@@ -742,182 +328,36 @@ public abstract partial class CollectionListViewBase : ContentView
     /// </summary>
     protected virtual void OnCollectionSourcePropertyChanged(PropertyChangedEventArgs e) { }
 
-    /// <summary>
-    /// Registers an item surface so the base control can apply the configured background mode.
-    /// </summary>
-    protected void RegisterItemBackgroundSurface(VisualElement surface)
-    {
-        ArgumentNullException.ThrowIfNull(surface);
-
-        itemBackgroundSurfaces.Add(surface);
-        ApplyItemBackground(surface);
-    }
-
-    /// <summary>
-    /// Unregisters an item surface that is no longer owned by the collection view.
-    /// </summary>
-    protected void UnregisterItemBackgroundSurface(VisualElement surface)
-    {
-        if (surface is not null) itemBackgroundSurfaces.Remove(surface);
-    }
-
-    /// <summary>
-    /// Removes all item surfaces registered by the derived collection view.
-    /// </summary>
-    protected void ClearItemBackgroundSurfaces() => itemBackgroundSurfaces.Clear();
-
-    /// <summary>
-    /// Connects the generic list background renderer to the visual parts supplied by a derived view.
-    /// Theme surfaces use the supplied light and dark colors when no image background is active.
-    /// Transparent surfaces remain transparent in every background mode.
-    /// </summary>
-    protected void ConfigureListBackground(
-        Border viewport,
-        Image backgroundImage,
-        List<(VisualElement Element, Color Light, Color Dark)>? themeSurfaces = null,
-        params VisualElement[] transparentSurfaces)
-    {
-        ArgumentNullException.ThrowIfNull(viewport);
-        ArgumentNullException.ThrowIfNull(backgroundImage);
-
-        listViewportBorder = viewport;
-        listBackgroundImage = backgroundImage;
-        themedBackgroundSurfaces = themeSurfaces?.ToList() ?? [];
-        transparentBackgroundSurfaces = transparentSurfaces ?? [];
-
-        ApplyListBackgroundConfiguration();
-    }
-
-    /// <summary>
-    /// Registers an additional domain-specific surface whose background follows the shared list theme.
-    /// </summary>
-    protected void RegisterThemedBackgroundSurface(VisualElement surface, Color light, Color dark)
-    {
-        ArgumentNullException.ThrowIfNull(surface);
-
-        themedBackgroundSurfaces.Add((surface, light, dark));
-        ApplyListBackgroundConfiguration();
-    }
-
-    /// <summary>
-    /// Applies the selected search-panel entrance animation to a supplied visual element.
-    /// </summary>
-    protected async ValueTask ShowSearchPanelEffectAsync(VisualElement panel)
+    protected ValueTask ShowSearchPanelEffectAsync(VisualElement panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
 
         panel.IsVisible = true;
         panel.Opacity = 1;
 
-        switch (SearchEffect)
-        {
-            case CollectionSearchEffect.Slide:
-                panel.Opacity = 0;
-                panel.TranslationY = -12;
-
-                await Task.WhenAll(
-                    panel.FadeToAsync(1, 170, Easing.CubicOut),
-                    panel.TranslateToAsync(0, 0, 190, Easing.CubicOut));
-                break;
-            case CollectionSearchEffect.Scale:
-                panel.Opacity = 0;
-                panel.Scale = 0.94;
-
-                await Task.WhenAll(
-                    panel.FadeToAsync(1, 160, Easing.CubicOut),
-                    panel.ScaleToAsync(1, 180, Easing.CubicOut));
-                break;
-            default:
-                panel.Opacity = 0;
-
-                await panel.FadeToAsync(1, 160, Easing.CubicOut);
-                break;
-        }
-
-        panel.Opacity = 1;
-        panel.TranslationY = 0;
-        panel.Scale = 1;
+        return ValueTask.CompletedTask;
     }
 
-    /// <summary>
-    /// Applies the selected search-panel exit animation to a supplied visual element.
-    /// </summary>
-    protected async ValueTask HideSearchPanelEffectAsync(VisualElement panel)
+    protected ValueTask HideSearchPanelEffectAsync(VisualElement panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
 
-        switch (SearchEffect)
-        {
-            case CollectionSearchEffect.Slide:
-                await Task.WhenAll(
-                    panel.FadeToAsync(0, 110, Easing.CubicIn),
-                    panel.TranslateToAsync(0, -10, 130, Easing.CubicIn));
-                break;
-            case CollectionSearchEffect.Scale:
-                await Task.WhenAll(
-                    panel.FadeToAsync(0, 110, Easing.CubicIn),
-                    panel.ScaleToAsync(0.96, 120, Easing.CubicIn));
-                break;
-            default:
-                await panel.FadeToAsync(0, 120, Easing.CubicIn);
-                break;
-        }
-
         panel.IsVisible = false;
         panel.Opacity = 1;
-        panel.TranslationY = 0;
-        panel.Scale = 1;
+
+        return ValueTask.CompletedTask;
     }
 
-    /// <summary>
-    /// Toggles a group's children using the common collection group expansion animation.
-    /// Returns null when another transition is already running for the same visual element.
-    /// </summary>
-    protected async ValueTask<bool?> ToggleGroupChildrenEffectAsync(VisualElement children, Action<bool>? onExpandedChanged = null)
+    protected ValueTask<bool?> ToggleGroupChildrenEffectAsync(VisualElement children, Action<bool>? onExpandedChanged = null)
     {
         ArgumentNullException.ThrowIfNull(children);
 
-        if (!transitioningGroups.Add(children)) return null;
+        bool expanded = !children.IsVisible;
+        children.IsVisible = expanded;
 
-        bool expand = !children.IsVisible;
-        uint duration = expand ? 180u : 130u;
-        Easing easing = expand ? Easing.CubicOut : Easing.CubicIn;
+        onExpandedChanged?.Invoke(expanded);
 
-        try
-        {
-            if (expand)
-            {
-                children.IsVisible = true;
-                children.Opacity = 0;
-
-                if (GroupExpandEffect == CollectionGroupExpandEffect.Slide) children.TranslationY = -9;
-                else if (GroupExpandEffect == CollectionGroupExpandEffect.Scale) children.Scale = 0.97;
-            }
-
-            double targetOpacity = expand ? 1 : 0;
-
-            Task<bool> fadeTask = children.FadeToAsync(targetOpacity, duration, easing);
-            Task extraTask = GroupExpandEffect switch
-            {
-                CollectionGroupExpandEffect.Slide => children.TranslateToAsync(0, expand ? 0 : -7, duration, easing),
-                CollectionGroupExpandEffect.Scale => children.ScaleToAsync(expand ? 1 : 0.97, duration, easing),
-                _ => Task.CompletedTask
-            };
-
-            await Task.WhenAll(fadeTask, extraTask);
-
-            return expand;
-        }
-        finally
-        {
-            children.Opacity = 1;
-            children.TranslationY = 0;
-            children.Scale = 1;
-            children.IsVisible = expand;
-
-            transitioningGroups.Remove(children);
-            onExpandedChanged?.Invoke(expand);
-        }
+        return ValueTask.FromResult<bool?>(expanded);
     }
 
     /// <summary>
@@ -1179,19 +619,16 @@ public abstract partial class CollectionListViewBase : ContentView
 
     private static void OnHeaderConfigurationChanged(BindableObject bindable, object oldValue, object newValue) => ((CollectionListViewBase)bindable).OnHeaderConfigurationChanged();
 
-    private static void OnGroupDisplayModeChanged(BindableObject bindable, object oldValue, object newValue)
-    {
-        CollectionListViewBase control = (CollectionListViewBase)bindable;
-
-        control.RefreshItemBackgroundSurfaces();
-        control.OnGroupDisplayModeChanged();
-    }
-
     private void ViewControllerOnStateChanged(object? sender, EventArgs e)
     {
         if (Dispatcher.IsDispatchRequired) Dispatcher.Dispatch(OnViewControllerStateChanged);
         else OnViewControllerStateChanged();
     }
+
+    /// <summary>
+    /// Called when the XAML paging mode changes.
+    /// </summary>
+    protected virtual void OnPagingModeChanged(PagingMode mode) { }
 
     /// <summary>
     /// Called whenever the attached collection controller changes its view state.
@@ -1202,72 +639,4 @@ public abstract partial class CollectionListViewBase : ContentView
     /// Called when title, icon or secondary title changes.
     /// </summary>
     protected virtual void OnHeaderConfigurationChanged() { }
-
-    /// <summary>
-    /// Called when the group display mode changes.
-    /// Derived controls should rebuild their domain-specific group templates.
-    /// </summary>
-    protected virtual void OnGroupDisplayModeChanged() { }
-
-    /// <summary>
-    /// Called when the item background configuration changes.
-    /// </summary>
-    protected virtual void OnItemBackgroundConfigurationChanged() { }
-
-    /// <summary>
-    /// Called when the viewport background configuration changes.
-    /// </summary>
-    protected virtual void OnListBackgroundConfigurationChanged() { }
-
-    private void ApplyItemBackground(VisualElement surface)
-    {
-        Color baseColor = CollectionListColors.ForTheme("ItemSurfaceLight", "ItemSurfaceDark");
-
-        bool automaticTransparent = GroupDisplayMode == CollectionGroupDisplayMode.Lines
-            || (ListBackgroundMode == CollectionListBackgroundMode.Image && ListBackgroundImageSource is not null);
-
-        surface.Background = ItemBackgroundMode switch
-        {
-            CollectionItemBackgroundMode.Transparent => new SolidColorBrush(Colors.Transparent),
-            CollectionItemBackgroundMode.Base => new SolidColorBrush(baseColor),
-            CollectionItemBackgroundMode.Custom => ItemBackgroundBrush ?? new SolidColorBrush(ItemBackgroundColor),
-            _ => new SolidColorBrush(automaticTransparent ? Colors.Transparent : baseColor)
-        };
-    }
-
-    private void RefreshItemBackgroundSurfaces()
-    {
-        foreach (VisualElement surface in itemBackgroundSurfaces) ApplyItemBackground(surface);
-    }
-
-    private void ApplyListBackgroundConfiguration()
-    {
-        if (listViewportBorder is null || listBackgroundImage is null) return;
-
-        Color baseColor = CollectionListColors.ForTheme("ListSurfaceLight", "ListSurfaceDark");
-        bool hasImageBackground = ListBackgroundMode == CollectionListBackgroundMode.Image && ListBackgroundImageSource is not null;
-
-        listViewportBorder.Background = hasImageBackground
-            ? new SolidColorBrush(Colors.Transparent)
-            : ListBackgroundMode switch
-            {
-                CollectionListBackgroundMode.Transparent => new SolidColorBrush(Colors.Transparent),
-                CollectionListBackgroundMode.Custom => ListBackgroundBrush ?? new SolidColorBrush(ListBackgroundColor),
-                _ => new SolidColorBrush(baseColor)
-            };
-
-        foreach ((VisualElement element, Color light, Color dark) in themedBackgroundSurfaces)
-        {
-            element.BackgroundColor = hasImageBackground
-                ? Colors.Transparent
-                : Application.Current?.RequestedTheme == AppTheme.Dark ? dark : light;
-        }
-
-        foreach (VisualElement element in transparentBackgroundSurfaces) element.BackgroundColor = Colors.Transparent;
-
-        listBackgroundImage.Source = ListBackgroundImageSource;
-        listBackgroundImage.IsVisible = hasImageBackground;
-
-        RefreshItemBackgroundSurfaces();
-    }
 }

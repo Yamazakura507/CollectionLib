@@ -20,7 +20,7 @@
 
     <Grid x:Name="LayoutRoot" 
           x:FieldModifier="protected" 
-          RowDefinitions="Auto,Auto,Auto,*" 
+          RowDefinitions="Auto,Auto,Auto,*,Auto" 
           RowSpacing="8">
         <Grid Grid.Row="0" 
               ColumnDefinitions="Auto,*,Auto" 
@@ -73,9 +73,6 @@
                              x:FieldModifier="protected" 
                              Style="{DynamicResource ActionBarImageButton}" />
                 <ImageButton x:Name="GroupButton" 
-                             x:FieldModifier="protected" 
-                             Style="{DynamicResource ActionBarImageButton}" />
-                <ImageButton x:Name="ViewButton" 
                              x:FieldModifier="protected" 
                              Style="{DynamicResource ActionBarImageButton}" />
                 <ImageButton x:Name="ClearHistoryButton" 
@@ -203,27 +200,16 @@
                 Stroke="{AppThemeBinding Light={StaticResource ListBorderLight}, Dark={StaticResource ListBorderDark}}" 
                 StrokeThickness="1" 
                 BackgroundColor="{AppThemeBinding Light={StaticResource ListSurfaceLight}, Dark={StaticResource ListSurfaceDark}}">
-            <Grid>
-                <Image
-                    x:Name="ListBackgroundImage" 
-                    x:FieldModifier="protected"
-                    Aspect="AspectFill"
-                    HorizontalOptions="Fill"
-                    VerticalOptions="Fill"
-                    IsVisible="False"
-                    InputTransparent="True"
-                    ZIndex="0" />
-                <ScrollView x:Name="MessagesScroll" 
-                            x:FieldModifier="protected" 
-                            VerticalOptions="Fill" 
-                            BackgroundColor="Transparent" 
-                            ZIndex="1">
-                    <VerticalStackLayout x:Name="MessagesHost" 
-                                         x:FieldModifier="protected"
-                                         BackgroundColor="Transparent"
-                                         Spacing="7"
-                                         Padding="2"
-                                         VerticalOptions="Start">
+            <ScrollView x:Name="MessagesScroll" 
+                        x:FieldModifier="protected" 
+                        VerticalOptions="Fill" 
+                        BackgroundColor="Transparent">
+                <VerticalStackLayout x:Name="MessagesHost" 
+                                     x:FieldModifier="protected"
+                                     BackgroundColor="Transparent"
+                                     Spacing="7"
+                                     Padding="2"
+                                     VerticalOptions="Start">
                     <Label
                         x:Name="EmptyStateLabel" 
                         x:FieldModifier="protected"
@@ -232,18 +218,32 @@
                         Margin="8,20"
                         TextColor="{AppThemeBinding Light={StaticResource ListMutedLight}, Dark={StaticResource ListMutedDark}}"
                         IsVisible="False" />
-                    </VerticalStackLayout>
-                    <ScrollView.GestureRecognizers>
-                        <TapGestureRecognizer Buttons="Secondary" />
-                    </ScrollView.GestureRecognizers>
-                </ScrollView>
-            </Grid>
+                </VerticalStackLayout>
+                <ScrollView.GestureRecognizers>
+                    <TapGestureRecognizer Buttons="Secondary" />
+                </ScrollView.GestureRecognizers>
+            </ScrollView>
         </Border>
+
+        <HorizontalStackLayout x:Name="PagingFooter"
+                               x:FieldModifier="protected"
+                               Grid.Row="4"
+                               IsVisible="False"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center"
+                               Spacing="12">
+            <Button x:Name="PreviousPageButton" Text="Назад" />
+            <Label x:Name="PageIndicator"
+                   VerticalOptions="Center"
+                   FontAttributes="Bold"
+                   TextColor="{AppThemeBinding Light={StaticResource ListTextLight}, Dark={StaticResource ListTextDark}}" />
+            <Button x:Name="NextPageButton" Text="Вперёд" />
+        </HorizontalStackLayout>
 
         <Grid
             x:Name="PopupLayer" 
             x:FieldModifier="protected"
-            Grid.RowSpan="4"
+            Grid.RowSpan="5"
             IsVisible="False"
             ZIndex="100"
             BackgroundColor="Transparent">
