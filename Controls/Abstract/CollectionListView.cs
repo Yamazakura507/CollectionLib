@@ -1,15 +1,21 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using CollectionLib.Interactions;
+using CollectionLib.Resources;
+using LottieAgent.Controls;
+using LottieAgent.Interfaces;
+using LottieAgent.Models;
+using ResourcesLib.Models;
+using ResourcesLib.Resolvers;
 using CollectionLib.Collections;
 using CollectionLib.Controllers;
 using CollectionLib.Resources.ExtensionResources;
 using PagingLib.Enums;
-using PagingLib.Models;
 using GroupLib.Models;
-using Microsoft.Maui.Controls.Shapes;
 using SortLib.Enums;
 using SortLib.Models;
 using WhereLib.Models;
+using PagingLib.Controllers;
 
 namespace CollectionLib.Controls.Abstract;
 
@@ -33,6 +39,8 @@ public abstract partial class CollectionListView<
     private readonly Dictionary<TItem, View> itemViews = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<TItem> observedItems = new(ReferenceEqualityComparer.Instance);
     private bool hasRenderedGroupedView;
+    private LottiePlaybackInteraction? previousPageArrowInteraction;
+    private LottiePlaybackInteraction? nextPageArrowInteraction;
     private PagingController<TItem>? pagingController;
 
     /// <summary>
@@ -73,9 +81,8 @@ public abstract partial class CollectionListView<
         selectedSearchParameters = SearchParameterValues.Take(1).ToHashSet();
 
         WireControlEvents();
+        ConfigurePagingArrowNavigation();
 
-        PreviousPageNavigationButton.Clicked += PreviousPageNavigationButtonOnClicked;
-        NextPageNavigationButton.Clicked += NextPageNavigationButtonOnClicked;
         MessagesScroll.Scrolled += MessagesScrollOnScrolled;
         MessagesScroll.SizeChanged += MessagesViewportOnSizeChanged;
         MessagesHost.SizeChanged += MessagesViewportOnSizeChanged;
@@ -119,14 +126,17 @@ public abstract partial class CollectionListView<
     /// Gets the distinct search fields supported by this collection list.
     /// </summary>
     protected IReadOnlyList<TSearchParameter> SearchParameterValues { get; }
+
     /// <summary>
     /// Gets the distinct sort fields supported by this collection list.
     /// </summary>
     protected IReadOnlyList<TSortParameter> SortParameterValues { get; }
+
     /// <summary>
     /// Gets the distinct Boolean filter fields supported by this collection list.
     /// </summary>
     protected IReadOnlyList<TFilterParameter> BooleanFilterParameterValues { get; }
+
     /// <summary>
     /// Gets the distinct grouping fields supported by this collection list.
     /// </summary>
@@ -136,18 +146,22 @@ public abstract partial class CollectionListView<
     /// Gets the delegate that resolves display names for search fields.
     /// </summary>
     protected Func<TSearchParameter, string> SearchParameterNameSelector { get; }
+
     /// <summary>
     /// Gets the delegate that resolves display names for sort fields.
     /// </summary>
     protected Func<TSortParameter, string> SortParameterNameSelector { get; }
+
     /// <summary>
     /// Gets the delegate that resolves display names for filter fields.
     /// </summary>
     protected Func<TFilterParameter, string> FilterParameterNameSelector { get; }
+
     /// <summary>
     /// Gets the delegate that resolves display names for grouping fields.
     /// </summary>
     protected Func<TGroupParameter, string> GroupParameterNameSelector { get; }
+
     /// <summary>
     /// Gets the delegate that formats grouping values for display.
     /// </summary>
@@ -164,18 +178,22 @@ public abstract partial class CollectionListView<
     /// Gets the mutable ordering of sort fields shown in the sorting options.
     /// </summary>
     protected List<TSortParameter> sortParameterOrder;
+
     /// <summary>
     /// Gets the mutable ordering of grouping fields used to build nested groups.
     /// </summary>
     protected List<TGroupParameter> groupParameterOrder;
+
     /// <summary>
     /// Gets the set of search fields currently selected for searching.
     /// </summary>
     protected HashSet<TSearchParameter> selectedSearchParameters;
+
     /// <summary>
     /// Gets the filter rules created and managed by this list control.
     /// </summary>
     protected Dictionary<TFilterParameter, TFilterRule> ownedFilterRules = [];
+
     /// <summary>
     /// Gets the search rules created and managed by this list control.
     /// </summary>
@@ -246,8 +264,6 @@ public abstract partial class CollectionListView<
     /// <param name="e">The collection change notification.</param>
     protected override void OnCollectionSourceChanged(NotifyCollectionChangedEventArgs e)
     {
-        RefreshItemViews();
-        RefreshPagingItems();
         UpdateAppliedIndicators();
         OnSourceCollectionChanged();
     }
@@ -262,7 +278,6 @@ public abstract partial class CollectionListView<
         UpdateAppliedIndicators();
         OnFilteredCollectionChanged();
     }
-
 
     /// <summary>
     /// Refreshes grouped rendering when the source collection group structure changes.
@@ -319,14 +334,7 @@ public abstract partial class CollectionListView<
 
     private void RefreshPagingItems()
     {
-        if (ItemsSource is null)
-        {
-            AttachPagingController();
-
-            return;
-        }
-
-        if (pagingController is null || pagingController.Mode != PagingMode)
+        if (ItemsSource is null || pagingController is null || pagingController.Mode != PagingMode)
         {
             AttachPagingController();
 
@@ -350,21 +358,208 @@ public abstract partial class CollectionListView<
         else Refresh();
     }
 
+    private void ConfigurePagingArrowNavigation()
+    {
+        IServiceProvider? services = Application.Current?.Handler?.MauiContext?.Services;
+        ILottieJsonLoader? jsonLoader = services?.GetService<ILottieJsonLoader>();
+        ILottieModifierProcessor? modifierProcessor = services?.GetService<ILottieModifierProcessor>();
+
+        if (jsonLoader is not null)
+        {
+            PreviousPageNavigationArrow.JsonLoader = jsonLoader;
+            NextPageNavigationArrow.JsonLoader = jsonLoader;
+        }
+
+        if (modifierProcessor is not null)
+        {
+            PreviousPageNavigationArrow.ModifierProcessor = modifierProcessor;
+            NextPageNavigationArrow.ModifierProcessor = modifierProcessor;
+        }
+
+        LottieResourceSettings settings = LottieResourceResolver.GetSettings(
+            CollectionListLottieKeys.Arrow,
+            defaultResources: CollectionListDefaultResourceDictionary.Instance,
+            defaultRestingProgress: 0.6622d,
+            defaultSpeed: 1.25d,
+            applicationResourceKeys: new[] { CollectionListLottieKeys.Arrow },
+            defaultResourceKeys: new[] { CollectionListLottieKeys.Arrow });
+
+        ConfigurePagingArrow(PreviousPageNavigationArrow, settings);
+        ConfigurePagingArrow(NextPageNavigationArrow, settings);
+        NextPageNavigationArrow.RotationY = 180;
+
+        previousPageArrowInteraction = new LottiePlaybackInteraction(
+            PreviousPageNavigationArrow,
+            restingProgress: settings.RestingProgress ?? 0.6622d,
+            activateOnHover: true,
+            resetToRestingOnDeactivate: true);
+
+        nextPageArrowInteraction = new LottiePlaybackInteraction(
+            NextPageNavigationArrow,
+            restingProgress: settings.RestingProgress ?? 0.6622d,
+            activateOnHover: true,
+            resetToRestingOnDeactivate: true);
+
+        PreviousPageNavigationArrow.GestureRecognizers.Add(
+            new TapGestureRecognizer { Command = new Command(() => pagingController?.PreviousPage()) });
+        NextPageNavigationArrow.GestureRecognizers.Add(
+            new TapGestureRecognizer { Command = new Command(() => pagingController?.NextPage()) });
+    }
+    private static void ConfigurePagingArrow(LottieView arrow, LottieResourceSettings settings)
+    {
+        arrow.Source = settings.Source ?? string.Empty;
+        arrow.Progress = settings.RestingProgress ?? 0.6622d;
+        arrow.Speed = settings.Speed ?? 1.25d;
+        arrow.IsReversed = settings.IsReversed ?? false;
+        arrow.Modifiers = settings.Modifiers as LottieModifierCollection ?? new LottieModifierCollection();
+        arrow.IsLooping = false;
+        arrow.IsPlaying = false;
+        arrow.BackgroundColor = Colors.Transparent;
+    }
+
     private void UpdatePagingFooterContainer()
     {
         bool show = PagingMode == PagingMode.Pagination && pagingController is { PageCount: > 0 };
-
         PagingFooterContainer.IsVisible = show;
-        PreviousPageNavigationButton.IsEnabled = pagingController?.HasPreviousPage == true;
-        NextPageNavigationButton.IsEnabled = pagingController?.HasNextPage == true;
-        CurrentPageIndicator.Text = pagingController is null
-            ? string.Empty
-            : $"Страница {pagingController.CurrentPageNumber} из {pagingController.PageCount}";
+        bool hasPrevious = pagingController?.HasPreviousPage == true;
+        bool hasNext = pagingController?.HasNextPage == true;
+        PreviousPageNavigationArrow.IsEnabled = hasPrevious;
+        PreviousPageNavigationArrow.Opacity = hasPrevious ? 1d : 0.28d;
+        NextPageNavigationArrow.IsEnabled = hasNext;
+        NextPageNavigationArrow.Opacity = hasNext ? 1d : 0.28d;
+
+        if (!hasPrevious) previousPageArrowInteraction?.SetActive(false);
+        if (!hasNext) nextPageArrowInteraction?.SetActive(false);
+
+        PageNumbersContainer.Children.Clear();
+
+        if (!show || pagingController is null) return;
+
+        int currentPage = pagingController.CurrentPageNumber;
+        int pageCount = pagingController.PageCount;
+
+        foreach (int? pageNumber in GetVisiblePageNumbers(currentPage, pageCount))
+        {
+            PageNumbersContainer.Children.Add(
+                pageNumber is int page ? CreatePageNumberButton(page, page == currentPage) : CreatePageGapIndicator());
+        }
     }
 
-    private void PreviousPageNavigationButtonOnClicked(object? sender, EventArgs e) => pagingController?.PreviousPage();
+    private Button CreatePageNumberButton(int pageNumber, bool isCurrent)
+    {
+        Color textColor = CollectionListColors.ForTheme("ListTextLight", "ListTextDark");
+        Color hoverSurface = CollectionListColors.ForTheme("AccentSoftLight", "AccentSoftDark");
+        Color hoverBorder = CollectionListColors.ForTheme("PopupBorderLight", "PopupBorderDark");
 
-    private void NextPageNavigationButtonOnClicked(object? sender, EventArgs e) => pagingController?.NextPage();
+        Button button = new()
+        {
+            Text = pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            WidthRequest = 32,
+            HeightRequest = 32,
+            MinimumWidthRequest = 32,
+            MinimumHeightRequest = 32,
+            Padding = 0,
+            CornerRadius = 16,
+            FontSize = 12,
+            FontAttributes = isCurrent ? FontAttributes.Bold : FontAttributes.None,
+            TextColor = textColor,
+            BackgroundColor = isCurrent ? hoverSurface : Colors.Transparent,
+            BorderColor = isCurrent ? hoverBorder : Colors.Transparent,
+            BorderWidth = isCurrent ? 2 : 0,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center
+        };
+
+        SemanticProperties.SetDescription(button, $"Page {pageNumber}");
+
+        if (!isCurrent)
+        {
+            PointerGestureRecognizer pointer = new();
+            pointer.PointerEntered += (_, _) =>
+            {
+                button.BackgroundColor = hoverSurface;
+                button.BorderColor = hoverBorder;
+                button.BorderWidth = 1;
+            };
+            pointer.PointerExited += (_, _) =>
+            {
+                button.BackgroundColor = Colors.Transparent;
+                button.BorderColor = Colors.Transparent;
+                button.BorderWidth = 0;
+            };
+            button.GestureRecognizers.Add(pointer);
+        }
+
+        button.Clicked += (_, _) => pagingController?.GoToPage(pageNumber);
+
+        return button;
+    }
+
+    private static View CreatePageGapIndicator()
+    {
+        Grid hitArea = new()
+        {
+            WidthRequest = 18,
+            HeightRequest = 32,
+            BackgroundColor = Colors.Transparent,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center
+        };
+
+        HorizontalStackLayout dots = new()
+        {
+            Spacing = 2,
+            Opacity = 0,
+            InputTransparent = true,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center
+        };
+
+        Color dotColor = CollectionListColors.ForTheme("ListMutedLight", "ListMutedDark");
+
+        for (int index = 0; index < 3; index++)
+        {
+            dots.Children.Add(new BoxView
+            {
+                WidthRequest = 3,
+                HeightRequest = 3,
+                CornerRadius = 2,
+                Color = dotColor
+            });
+        }
+
+        hitArea.Children.Add(dots);
+
+        PointerGestureRecognizer pointer = new();
+        pointer.PointerEntered += (_, _) => _ = dots.FadeToAsync(1d, 110, Easing.CubicOut);
+        pointer.PointerExited += (_, _) => _ = dots.FadeToAsync(0d, 110, Easing.CubicIn);
+
+        hitArea.GestureRecognizers.Add(pointer);
+
+        ToolTipProperties.SetText(hitArea, "Skipped pages");
+
+        return hitArea;
+    }
+
+    private static IEnumerable<int?> GetVisiblePageNumbers(int currentPage, int pageCount)
+    {
+        if (pageCount <= 0) yield break;
+
+        yield return 1;
+
+        if (pageCount == 1) yield break;
+
+        int firstMiddlePage = Math.Max(2, currentPage - 2);
+        int lastMiddlePage = Math.Min(pageCount - 1, currentPage + 2);
+
+        if (firstMiddlePage > 2) yield return null;
+
+        for (int page = firstMiddlePage; page <= lastMiddlePage; page++) yield return page;
+
+        if (lastMiddlePage < pageCount - 1) yield return null;
+
+        yield return pageCount;
+    }
 
     private void MessagesScrollOnScrolled(object? sender, ScrolledEventArgs e)
     {
@@ -406,6 +601,7 @@ public abstract partial class CollectionListView<
     {
         OnItemsSourceReplacing(previous, current);
 
+        if (previous is not null) previous.ItemPropertyChanged -= SourceItemOnPropertyChanged;
         if (previous is not null)
         {
             foreach (TFilterRule rule in ownedFilterRules.Values) previous.FilterRules.Remove(rule);
@@ -420,7 +616,6 @@ public abstract partial class CollectionListView<
         }
 
         itemViews.Clear();
-
 
         sortParameterOrder = SortParameterValues.ToList();
         groupParameterOrder = GroupParameterValues.ToList();
@@ -443,48 +638,15 @@ public abstract partial class CollectionListView<
         }
 
         AttachPagingController();
-        RefreshItemViews();
+
+        if (current is not null) current.ItemPropertyChanged += SourceItemOnPropertyChanged;
+
         RenderItems();
         OnItemsSourceReplaced();
     }
 
-    private void RefreshItemViews()
+    private void SourceItemOnPropertyChanged(TItem item, PropertyChangedEventArgs e)
     {
-        if (ItemsSource is null)
-        {
-            foreach (TItem item in observedItems) item.PropertyChanged -= SourceItemOnPropertyChanged;
-
-            observedItems.Clear();
-            itemViews.Clear();
-    
-            return;
-        }
-
-        HashSet<TItem> currentItems = new(ItemsSource, ReferenceEqualityComparer.Instance);
-
-        foreach (TItem staleItem in observedItems.Where(item => !currentItems.Contains(item)).ToList())
-        {
-            staleItem.PropertyChanged -= SourceItemOnPropertyChanged;
-            observedItems.Remove(staleItem);
-        }
-        foreach (TItem currentItem in currentItems)
-        {
-            if (observedItems.Add(currentItem)) currentItem.PropertyChanged += SourceItemOnPropertyChanged;
-        }
-        foreach (TItem staleItem in itemViews.Keys.Where(item => !currentItems.Contains(item)).ToList())
-        {
-            View staleView = itemViews[staleItem];
-
-            if (staleView.Parent is Layout parent) parent.Remove(staleView);
-
-            itemViews.Remove(staleItem);
-
-        }
-    }
-
-    private void SourceItemOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (sender is not TItem item) return;
         if (Dispatcher.IsDispatchRequired) Dispatcher.Dispatch(() => OnSourceItemPropertyChanged(item, e));
         else OnSourceItemPropertyChanged(item, e);
     }
@@ -527,6 +689,10 @@ public abstract partial class CollectionListView<
         }
 
         IReadOnlyList<TItem> visibleItems = pagingController.VisibleItems;
+        HashSet<TItem> visibleSet = new(visibleItems, ReferenceEqualityComparer.Instance);
+
+        foreach (TItem staleItem in itemViews.Keys.Where(item => !visibleSet.Contains(item)).ToArray()) itemViews.Remove(staleItem);
+
         hasRenderedGroupedView = ItemsSource.GroupRules.Count > 0;
         bool hasItems = false;
 
@@ -566,5 +732,4 @@ public abstract partial class CollectionListView<
 
         UpdatePagingFooterContainer();
     }
-
 }

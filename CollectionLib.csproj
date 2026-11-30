@@ -24,6 +24,7 @@
     <ProjectReference Include="..\SortingLib\SortLib.csproj" />
     <ProjectReference Include="..\WhereLib\WhereLib.csproj" />
     <ProjectReference Include="..\PagingLib\PagingLib.csproj" />
+    <ProjectReference Include="..\..\Agents\LottieAgentOfMAUI_NET10\LottieAgent\LottieAgent.csproj" />
   </ItemGroup>
 
   <ItemGroup>

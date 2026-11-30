@@ -2,7 +2,6 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using CollectionLib.Collections;
 using CollectionLib.Controllers;
-using CollectionLib.Enums;
 using CollectionLib.Extensions;
 using SortLib.Models;
 using WhereLib.Models;
@@ -13,6 +12,7 @@ using CollectionLib.Models.Popup;
 using CollectionLib.Controls.Components.Group;
 using CollectionLib.Resources.ExtensionResources;
 using PagingLib.Enums;
+using LottieAgent.Controls;
 
 namespace CollectionLib.Controls;
 
@@ -24,14 +24,15 @@ namespace CollectionLib.Controls;
 public abstract partial class CollectionListViewBase : ContentView
 {
     private const string PopupReorderPayloadKey = "CollectionListViewBase.ReorderPayload";
+    private readonly Dictionary<string, bool> groupExpansionStates = new(StringComparer.Ordinal);
 
     private INotifyCollectionChanged? observedSourceCollection;
     private INotifyCollectionChanged? observedFilteredItems;
     private INotifyPropertyChanged? observedSourceProperties;
 
-    protected Button PreviousPageNavigationButton => PreviousPageButton;
-    protected Button NextPageNavigationButton => NextPageButton;
-    protected Label CurrentPageIndicator => PageIndicator;
+    protected LottieView PreviousPageNavigationArrow => PreviousPageArrow;
+    protected LottieView NextPageNavigationArrow => NextPageArrow;
+    protected HorizontalStackLayout PageNumbersContainer => PageButtonsHost;
     protected HorizontalStackLayout PagingFooterContainer => PagingFooter;
 
     /// <summary>
@@ -198,7 +199,8 @@ public abstract partial class CollectionListViewBase : ContentView
         Func<TItem, View> createItemView,
         Func<TParameter, string> getParameterName,
         Func<TParameter, object?, string> formatGroupValue,
-        Func<bool, ImageSource> getChevron) where TParameter : struct, Enum
+        Func<bool, ImageSource> getChevron,
+        string parentKey = "") where TParameter : struct, Enum
     {
         ArgumentNullException.ThrowIfNull(group);
         ArgumentNullException.ThrowIfNull(createItemView);
@@ -207,23 +209,35 @@ public abstract partial class CollectionListViewBase : ContentView
         ArgumentNullException.ThrowIfNull(getChevron);
 
         GroupBlockView view = new() { Margin = new Thickness(depth * 9, 1, 0, 2) };
+        string valueKey = group.Value is null ? "<null>" : string.Concat(group.Value.GetType().FullName, ":", group.Value);
+        string stateKey = string.Concat(parentKey, "/", group.Parameter, ":", valueKey);
+        bool isExpanded = !groupExpansionStates.TryGetValue(stateKey, out bool savedExpansion) || savedExpansion;
+        view.ChildrenHost.IsVisible = isExpanded;
 
-        view.TitleLabel.Text = $"{getParameterName(group.Parameter)}: {formatGroupValue(group.Parameter, group.Value)}  ·  {CountGroupItems(group)}";
-        view.Chevron.Source = getChevron(true);
+        view.TitleLabel.Text = $"{getParameterName(group.Parameter)}: {formatGroupValue(group.Parameter, group.Value)}  ·  {group.TotalItemCount}";
+        view.Chevron.Source = getChevron(isExpanded);
 
         foreach (GroupNode<TItem, TParameter> nested in group.Children)
-            view.ChildrenHost.Children.Add(CreateBlockGroupView(nested, depth + 1, createItemView, getParameterName, formatGroupValue, getChevron));
+            view.ChildrenHost.Children.Add(CreateBlockGroupView(nested, depth + 1, createItemView, getParameterName, formatGroupValue, getChevron, stateKey));
         
         foreach (TItem item in group.Items) view.ChildrenHost.Children.Add(createItemView(item));
 
         view.Header.GestureRecognizers.Add(new TapGestureRecognizer
         {
-            Command = new Command(() => _ = ToggleGroupChildrenEffectAsync(view.ChildrenHost, expand =>
+            Command = new Command(() =>
             {
-                view.Chevron.Source = getChevron(expand);
+                isExpanded = !isExpanded;
+                groupExpansionStates[stateKey] = isExpanded;
 
-                ToolTipProperties.SetText(view.Header, expand ? "Collapse group" : "Expand group");
-            }))
+                _ = ToggleGroupChildrenEffectAsync(view.ChildrenHost, expand =>
+                {
+                    isExpanded = expand;
+                    groupExpansionStates[stateKey] = expand;
+                    view.Chevron.Source = getChevron(expand);
+
+                    ToolTipProperties.SetText(view.Header, expand ? "Collapse group" : "Expand group");
+                });
+            })
         });
 
         ToolTipProperties.SetText(view.Header, "Collapse group");

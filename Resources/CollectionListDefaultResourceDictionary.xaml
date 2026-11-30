@@ -116,4 +116,10 @@
         RestingProgress="1"
         Speed="1"
         IsReversed="False" />
+    <resources:LottieResourceSettings
+        x:Key="CollectionLib.Lotties.Arrow"
+        Source="Lotties/arrow.json"
+        RestingProgress="0.6622"
+        Speed="1.25"
+        IsReversed="False" />
 </ResourceDictionary>

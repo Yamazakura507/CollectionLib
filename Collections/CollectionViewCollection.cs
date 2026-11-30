@@ -8,6 +8,8 @@ using SortLib.Models;
 using WhereLib.Models;
 using WhereLib.Services;
 using PagingLib.Models;
+using System.Diagnostics;
+using CollectionLib.Events;
 
 namespace CollectionLib.Collections;
 
@@ -44,35 +46,68 @@ public abstract class CollectionViewCollection
     private readonly ObservableCollection<TFilterRule> filterRules = [];
     private readonly ObservableCollection<TSearchRule> searchRules = [];
     private readonly ObservableCollection<TGroupRule> groupRules = [];
-    private readonly ObservableCollection<TItem> filteredItems = [];
+    private readonly ResettableObservableCollection<TItem> filteredItems = [];
     private readonly ReadOnlyObservableCollection<TItem> filteredItemsView;
     private readonly HashSet<TFilterRule> observedFilters = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<TSearchRule> observedSearches = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<TGroupRule> observedGroups = new(ReferenceEqualityComparer.Instance);
     private bool isDisposed;
+    private CancellationTokenSource? activeRefresh;
+    private long refreshVersion;
+    private Task lastRefreshTask = Task.CompletedTask;
     private SearchOptions searchOptions = new();
     private IReadOnlyList<GroupNode<TItem, TGroupParameter>> groups = Array.Empty<GroupNode<TItem, TGroupParameter>>();
+
+    protected override bool AutoSortOnMutation => false;
 
     /// <summary>
     /// Filter rules combined with AND by default.
     /// </summary>
     public ObservableCollection<TFilterRule> FilterRules => filterRules;
+
     /// <summary>
     /// Text search rules combined with OR by default.
     /// </summary>
     public ObservableCollection<TSearchRule> SearchRules => searchRules;
+
     /// <summary>
     /// Hierarchical grouping rules ordered by LevelIndex.
     /// </summary>
     public ObservableCollection<TGroupRule> GroupRules => groupRules;
+
     /// <summary>
     /// Current sorted, filtered and searched items. This view is read-only.
     /// </summary>
     public ReadOnlyObservableCollection<TItem> FilteredItems => filteredItemsView;
+
     /// <summary>
     /// Current hierarchical grouping snapshot for the complete filtered collection.
     /// </summary>
     public IReadOnlyList<GroupNode<TItem, TGroupParameter>> Groups => groups;
+
+    /// <summary>
+    /// Raised when an operation starts and when its result is committed or cancelled.
+    /// </summary>
+    public event EventHandler<CollectionLoadingActionEventArgs>? LoadingAction;
+
+    /// <summary>
+    /// Compatibility alias for <see cref="LoadingAction"/> using the historical spelling.
+    /// </summary>
+    public event EventHandler<CollectionLoadingActionEventArgs>? LodingAction
+    {
+        add => LoadingAction += value;
+        remove => LoadingAction -= value;
+    }
+
+    /// <summary>
+    /// Raised when a source item property changes.
+    /// </summary>
+    public event Action<TItem, PropertyChangedEventArgs>? ItemPropertyChanged;
+
+    /// <summary>
+    /// Gets the most recently scheduled view calculation.
+    /// </summary>
+    public Task LastRefreshTask => lastRefreshTask;
 
     /// <summary>
     /// Optional settings for explicit page-based navigation.
@@ -98,7 +133,7 @@ public abstract class CollectionViewCollection
 
         return groupRules.Count == 0
             ? Array.Empty<GroupNode<TItem, TGroupParameter>>()
-            : items.Group(groupRules, groupKeySelector);
+            : items.GroupVisible(groups, groupRules, groupKeySelector);
     }
 
     /// <summary>
@@ -195,6 +230,10 @@ public abstract class CollectionViewCollection
         foreach (TGroupRule rule in observedGroups) rule.PropertyChanged -= GroupRuleOnPropertyChanged;
 
         observedGroups.Clear();
+        Interlocked.Exchange(ref activeRefresh, null)?.Cancel();
+
+        LoadingAction = null;
+        ItemPropertyChanged = null;
 
         base.Dispose();
     }
@@ -202,35 +241,123 @@ public abstract class CollectionViewCollection
     /// <summary>
     /// Recalculates the filtered/search view and dependent groups.
     /// </summary>
-    public void RefreshViews()
+    public void RefreshViews() => _ = RefreshViewsAsync("Обновление списка");
+
+    /// <summary>
+    /// Schedules the latest sort, filter, search and group calculation on a worker thread.
+    /// </summary>
+    /// <param name="description">Human-readable action passed through the loading event.</param>
+    /// <returns>A task completed when this request completes or is superseded.</returns>
+    public Task RefreshViewsAsync(string description = "Refresh")
     {
-        if (isDisposed) return;
+        if (isDisposed) return Task.CompletedTask;
 
-        IReadOnlyList<TItem> result = this.ApplyMany<TItem, TFilterParameter, TSearchParameter, TFilterRule, TSearchRule>
-            (FilterRules, filterMatcher, SearchRules, searchValuesSelector, SearchOptions);
+        long operationId = Interlocked.Increment(ref refreshVersion);
 
-        SyncFilteredItems(result);
-        RefreshGroups();
+        CancellationTokenSource next = new();
+        CancellationTokenSource? previous = Interlocked.Exchange(ref activeRefresh, next);
+
+        previous?.Cancel();
+
+        TFilterRule[] filters = FilterRules.Select(rule => (TFilterRule)rule.Clone()).ToArray();
+        TSearchRule[] searches = SearchRules.Select(rule => (TSearchRule)rule.Clone()).ToArray();
+        TGroupRule[] groupSnapshot = GroupRules.Select(rule => (TGroupRule)rule.Clone()).ToArray();
+        SortRule<TSortParameter>[] sortSnapshot = SortRules.Select(rule => rule.Clone()).ToArray();
+        SearchOptions options = new()
+        {
+            Mode = SearchOptions.Mode,
+            IsCaseSensitive = SearchOptions.IsCaseSensitive,
+            IsStrict = SearchOptions.IsStrict,
+            MaxLevenshteinDistance = SearchOptions.MaxLevenshteinDistance
+        };
+
+        RaiseLoadingAction(new CollectionLoadingActionEventArgs(operationId, description, false));
+
+        lastRefreshTask = RunRefreshAsync(operationId, description, next, filters, searches, groupSnapshot, sortSnapshot, options);
+
+        return lastRefreshTask;
+    }
+
+    private async Task RunRefreshAsync(
+        long operationId, string description, CancellationTokenSource refreshSource,
+        TFilterRule[] filters, TSearchRule[] searches, TGroupRule[] groupSnapshot,
+        SortRule<TSortParameter>[] sortSnapshot, SearchOptions options)
+    {
+        Exception? failure = null;
+        CancellationToken token = refreshSource.Token;
+
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                token.ThrowIfCancellationRequested();
+
+                TItem[] snapshot = CaptureItemsSnapshot();
+
+                SortSnapshotInPlace(snapshot, sortSnapshot, token);
+
+                ArraySegment<TItem> filtered = 
+                    WhereEngine.ApplyManyInPlace<TItem, TFilterParameter, TSearchParameter, TFilterRule, TSearchRule>(
+                        snapshot, filters, filterMatcher, searches, searchValuesSelector, options, token);
+                IReadOnlyList<GroupNode<TItem, TGroupParameter>> grouped = groupSnapshot.Length == 0
+                    ? Array.Empty<GroupNode<TItem, TGroupParameter>>()
+                    : GroupEngine.GroupCounts(filtered, groupSnapshot, groupKeySelector, token);
+
+                token.ThrowIfCancellationRequested();
+
+                return (Items: (IReadOnlyList<TItem>)filtered, Groups: grouped);
+            }, token).ConfigureAwait(false);
+
+            token.ThrowIfCancellationRequested();
+
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                if (isDisposed || operationId != Volatile.Read(ref refreshVersion)) return;
+
+                groups = result.Groups;
+
+                filteredItems.ReplaceAll(result.Items);
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+
+            Debug.WriteLine($"CollectionLib refresh failed: {exception}");
+        }
+        finally
+        {
+            RaiseLoadingAction(new CollectionLoadingActionEventArgs(operationId, description, true, token.IsCancellationRequested, failure));
+            Interlocked.CompareExchange(ref activeRefresh, null, refreshSource);
+            refreshSource.Dispose();
+        }
+    }
+
+    private void RaiseLoadingAction(CollectionLoadingActionEventArgs args)
+    {
+        EventHandler<CollectionLoadingActionEventArgs>? handler = LoadingAction;
+
+        if (handler is null) return;
+
+        void Raise() => handler(this, args);
+
+        if (MainThread.IsMainThread) Raise();
+        else MainThread.BeginInvokeOnMainThread(Raise);
     }
 
     /// <summary>
     /// Rebuilds the grouping snapshot.
     /// </summary>
-    public void RefreshGroups()
-    {
-        if (isDisposed) return;
-
-        groups = groupRules.Count == 0 
-            ? Array.Empty<GroupNode<TItem, TGroupParameter>>() 
-            : FilteredItems.Group(groupRules, groupKeySelector);
-        
-        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Groups)));
-    }
+    public void RefreshGroups() => _ = RefreshViewsAsync("Группировка");
 
     /// <summary>
     /// Refreshes filters and search after external selector state changes.
     /// </summary>
-    public void RefreshWhere() => RefreshViews();
+    public void RefreshWhere() => _ = RefreshViewsAsync("Фильтрация");
 
     /// <summary>
     /// Refreshes the filtered and grouped views after an external source change.
@@ -241,21 +368,33 @@ public abstract class CollectionViewCollection
     {
         base.OnCollectionChanged(e);
 
-        if (!isDisposed && !IsApplyingSort && filteredItemsView is not null) RefreshViews();
+        if (!isDisposed && !IsApplyingSort && filteredItemsView is not null)
+        {
+            string description = e.Action switch
+            {
+                NotifyCollectionChangedAction.Add => "Добавление элементов",
+                NotifyCollectionChangedAction.Remove => "Удаление элементов",
+                NotifyCollectionChangedAction.Replace => "Изменение элементов",
+                NotifyCollectionChangedAction.Move => "Перемещение элементов",
+                NotifyCollectionChangedAction.Reset when Count == 0 => "Очистка списка",
+                _ => "Обновление списка"
+            };
+            _ = RefreshViewsAsync(description);
+        }
     }
 
     /// <inheritdoc />
-    protected override void OnItemPropertyChanged(PropertyChangedEventArgs e)
+    protected override void OnObservedItemPropertyChanged(TItem item, PropertyChangedEventArgs e)
     {
-        base.OnItemPropertyChanged(e);
-        RefreshViews();
+        ItemPropertyChanged?.Invoke(item, e);
+        _ = RefreshViewsAsync("Изменение элемента");
     }
 
     /// <inheritdoc />
     protected override void OnSortRulesChanged()
     {
         base.OnSortRulesChanged();
-        RefreshViews();
+        _ = RefreshViewsAsync("Сортировка");
     }
 
     private void InitializeViewTracking()
@@ -271,19 +410,22 @@ public abstract class CollectionViewCollection
     private void FilterRulesOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         RefreshObserved(filterRules, observedFilters, FilterRuleOnPropertyChanged);
-        RefreshViews();
+
+        _ = RefreshViewsAsync("Фильтрация");
     }
 
     private void SearchRulesOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         RefreshObserved(searchRules, observedSearches, SearchRuleOnPropertyChanged);
-        RefreshViews();
+
+        _ = RefreshViewsAsync("Поиск");
     }
 
     private void GroupRulesOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         RefreshObserved(groupRules, observedGroups, GroupRuleOnPropertyChanged);
-        RefreshGroups();
+
+        _ = RefreshViewsAsync("Группировка");
     }
 
     private static void RefreshObserved<TRule>(
@@ -301,36 +443,12 @@ public abstract class CollectionViewCollection
         }
     }
 
-    private void FilterRuleOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshViews();
+    private void FilterRuleOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => _ = RefreshViewsAsync("Фильтрация");
 
-    private void SearchRuleOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshViews();
+    private void SearchRuleOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => _ = RefreshViewsAsync("Поиск");
 
-    private void GroupRuleOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshGroups();
+    private void GroupRuleOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => _ = RefreshViewsAsync("Группировка");
 
-    private void SearchOptionsOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshViews();
+    private void SearchOptionsOnPropertyChanged(object? sender, PropertyChangedEventArgs e) => _ = RefreshViewsAsync("Поиск");
 
-    private void SyncFilteredItems(IReadOnlyList<TItem> desired)
-    {
-        for (int targetIndex = 0; targetIndex < desired.Count; targetIndex++)
-        {
-            if (targetIndex < filteredItems.Count && ReferenceEquals(filteredItems[targetIndex], desired[targetIndex])) continue;
-
-            int existingIndex = IndexOfReference(desired[targetIndex], targetIndex + 1);
-
-            if (existingIndex >= 0) filteredItems.Move(existingIndex, targetIndex);
-            else filteredItems.Insert(targetIndex, desired[targetIndex]);
-        }
-
-        while (filteredItems.Count > desired.Count) filteredItems.RemoveAt(filteredItems.Count - 1);
-    }
-
-    private int IndexOfReference(TItem item, int startIndex)
-    {
-        for (int index = startIndex; index < filteredItems.Count; index++)
-        {
-            if (ReferenceEquals(filteredItems[index], item)) return index;
-        }
-
-        return -1;
-    }
 }

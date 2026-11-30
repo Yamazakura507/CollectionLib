@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:resources="clr-namespace:CollectionLib.Resources;assembly=CollectionLib"
     xmlns:controls="clr-namespace:CollectionLib.Controls"
+    xmlns:lottie="clr-namespace:LottieAgent.Controls;assembly=LottieAgent"
     x:Class="CollectionLib.Controls.CollectionListViewBase"
     x:DataType="controls:CollectionListViewBase"
     x:Name="Root" 
@@ -231,13 +232,38 @@
                                IsVisible="False"
                                HorizontalOptions="Center"
                                VerticalOptions="Center"
-                               Spacing="12">
-            <Button x:Name="PreviousPageButton" Text="Назад" />
-            <Label x:Name="PageIndicator"
-                   VerticalOptions="Center"
-                   FontAttributes="Bold"
-                   TextColor="{AppThemeBinding Light={StaticResource ListTextLight}, Dark={StaticResource ListTextDark}}" />
-            <Button x:Name="NextPageButton" Text="Вперёд" />
+                               Spacing="7">
+            <lottie:LottieView
+                x:Name="PreviousPageArrow"
+                x:FieldModifier="protected"
+                WidthRequest="38"
+                HeightRequest="38"
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                IsPlaying="False"
+                IsLooping="False"
+                BackgroundColor="Transparent"
+                ToolTipProperties.Text="Previous page" />
+
+            <HorizontalStackLayout
+                x:Name="PageButtonsHost"
+                x:FieldModifier="protected"
+                Spacing="3"
+                HorizontalOptions="Center"
+                VerticalOptions="Center" />
+
+            <lottie:LottieView
+                x:Name="NextPageArrow"
+                x:FieldModifier="protected"
+                WidthRequest="38"
+                HeightRequest="38"
+                RotationY="180"
+                HorizontalOptions="Center"
+                VerticalOptions="Center"
+                IsPlaying="False"
+                IsLooping="False"
+                BackgroundColor="Transparent"
+                ToolTipProperties.Text="Next page" />
         </HorizontalStackLayout>
 
         <Grid
