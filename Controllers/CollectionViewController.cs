@@ -69,7 +69,7 @@ public sealed class CollectionViewController
     /// <summary>
     /// Gets the sorting algorithm applied to rules created by this controller.
     /// </summary>
-    public SortKind SelectedSortKind { get; private set; } = SortKind.Merge;
+    public SortKind SelectedSortKind { get; private set; } = SortKind.Auto;
     /// <inheritdoc/>
     public string SearchQuery { get; private set; } = string.Empty;
     /// <inheritdoc/>
@@ -308,7 +308,7 @@ public sealed class CollectionViewController
     {
         source.SortRules.Clear();
 
-        SelectedSortKind = SortKind.Merge;
+        SelectedSortKind = SortKind.Auto;
 
         RaiseStateChanged();
     }

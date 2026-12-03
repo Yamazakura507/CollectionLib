@@ -48,6 +48,12 @@ public abstract partial class CollectionListView<
     protected virtual string GetSortKindDisplayName(SortKind kind) => kind.ToString();
 
     /// <summary>
+    /// Gets whether the user may change the sorting algorithm from the sort context.
+    /// Domain controls can hide this implementation detail while keeping developer configuration available.
+    /// </summary>
+    protected virtual bool IsSortAlgorithmSelectionEnabled => true;
+
+    /// <summary>
     /// Provides a hook for derived controls to append domain-specific filtering options.
     /// </summary>
     protected virtual void OnAppendAdditionalFilterOptions() { }
@@ -160,21 +166,25 @@ public abstract partial class CollectionListView<
 
         SortKind[] algorithms = Enum.GetValues<SortKind>();
 
-        AddCollapsibleSection("Sorting algorithm", section =>
+        if (IsSortAlgorithmSelectionEnabled)
         {
-            SortAlgorithmPickerView picker = new();
-
-            picker.Configure(algorithms.Select(GetSortKindDisplayName), Array.IndexOf(algorithms, selectedSortKind));
-
-            picker.SelectionChanged += (_, selectedIndex) =>
+            AddCollapsibleSection("Sorting algorithm", section =>
             {
-                if (ItemsSource is null) return;
+                SortAlgorithmPickerView picker = new();
 
-                selectedSortKind = algorithms[selectedIndex];
-            };
+                picker.Configure(algorithms.Select(GetSortKindDisplayName), Array.IndexOf(algorithms, selectedSortKind));
 
-            section.Children.Add(picker);
-        });
+                picker.SelectionChanged += (_, selectedIndex) =>
+                {
+                    if (ItemsSource is null) return;
+
+                    selectedSortKind = algorithms[selectedIndex];
+                };
+
+                section.Children.Add(picker);
+            });
+        }
+
         SynchronizeSortParameterOrder();
 
         CollectionListOptionDescriptor[] sortOptions = sortParameterOrder
@@ -206,8 +216,7 @@ public abstract partial class CollectionListView<
             "Критерии сортировки",
             section =>
             {
-                foreach (CollectionListOptionDescriptor option in sortOptions)
-                    AddPopupOption(section, option);
+                foreach (CollectionListOptionDescriptor option in sortOptions) AddPopupOption(section, option);
             },
             initiallyExpanded: false,
             addDivider: false);

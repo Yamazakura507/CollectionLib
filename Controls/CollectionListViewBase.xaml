@@ -8,7 +8,7 @@
     x:Class="CollectionLib.Controls.CollectionListViewBase"
     x:DataType="controls:CollectionListViewBase"
     x:Name="Root" 
-    x:FieldModifier="protected"
+    x:FieldModifier="internal"
     BackgroundColor="Transparent">
 
     <ContentView.Resources>
@@ -20,14 +20,14 @@
     </ContentView.Resources>
 
     <Grid x:Name="LayoutRoot" 
-          x:FieldModifier="protected" 
+          x:FieldModifier="internal" 
           RowDefinitions="Auto,Auto,Auto,*,Auto" 
           RowSpacing="8">
         <Grid Grid.Row="0" 
               ColumnDefinitions="Auto,*,Auto" 
               ColumnSpacing="8">
             <Image
-                x:Name="HeaderIcon" x:FieldModifier="protected"
+                x:Name="HeaderIcon" x:FieldModifier="internal"
                 WidthRequest="28"
                 HeightRequest="28"
                 Aspect="AspectFit"
@@ -39,7 +39,7 @@
                                  VerticalOptions="Center">
                 <Label
                     x:Name="HeaderTitle" 
-                    x:FieldModifier="protected"
+                    x:FieldModifier="internal"
                     Text="{Binding Title, Source={x:Reference Root}}"
                     FontSize="16"
                     FontAttributes="Bold"
@@ -47,7 +47,7 @@
                     TextColor="{AppThemeBinding Light={StaticResource ListTextLight}, Dark={StaticResource ListTextDark}}" />
                 <Label
                     x:Name="HeaderDockTitle" 
-                    x:FieldModifier="protected"
+                    x:FieldModifier="internal"
                     Text="{Binding DockTitleText, Source={x:Reference Root}}"
                     FontSize="11"
                     LineBreakMode="TailTruncation"
@@ -55,7 +55,7 @@
                     IsVisible="False" />
                 <HorizontalStackLayout
                     x:Name="AppliedIndicators" 
-                    x:FieldModifier="protected"
+                    x:FieldModifier="internal"
                     Spacing="6"
                     VerticalOptions="Center"
                     HorizontalOptions="Start" />
@@ -65,19 +65,19 @@
                                    Spacing="3" 
                                    VerticalOptions="Center">
                 <ImageButton x:Name="SearchButton" 
-                             x:FieldModifier="protected" 
+                             x:FieldModifier="internal" 
                              Style="{DynamicResource ActionBarImageButton}" />
                 <ImageButton x:Name="SortButton" 
-                             x:FieldModifier="protected" 
+                             x:FieldModifier="internal" 
                              Style="{DynamicResource ActionBarImageButton}" />
                 <ImageButton x:Name="FilterButton" 
-                             x:FieldModifier="protected" 
+                             x:FieldModifier="internal" 
                              Style="{DynamicResource ActionBarImageButton}" />
                 <ImageButton x:Name="GroupButton" 
-                             x:FieldModifier="protected" 
+                             x:FieldModifier="internal" 
                              Style="{DynamicResource ActionBarImageButton}" />
                 <ImageButton x:Name="ClearHistoryButton" 
-                             x:FieldModifier="protected" 
+                             x:FieldModifier="internal" 
                              Style="{DynamicResource ActionBarImageButton}" />
             </HorizontalStackLayout>
         </Grid>
@@ -86,13 +86,13 @@
                      Content="{Binding AdditionalHeaderContent, Source={x:Reference Root}}" />
         
         <Grid x:Name="SearchHost" 
-              x:FieldModifier="protected" 
+              x:FieldModifier="internal" 
               Grid.Row="2" 
               IsVisible="False" 
               RowDefinitions="Auto,Auto" 
               RowSpacing="5">
             <Border
-                x:Name="SearchInputBorder" x:FieldModifier="protected"
+                x:Name="SearchInputBorder" x:FieldModifier="internal"
                 Padding="6,3"
                 Stroke="{AppThemeBinding Light={StaticResource ListBorderLight}, Dark={StaticResource ListBorderDark}}"
                 StrokeThickness="1"
@@ -100,7 +100,7 @@
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="3">
                     <Entry
                         x:Name="SearchEntry" 
-                        x:FieldModifier="protected"
+                        x:FieldModifier="internal"
                         Placeholder="Поиск сообщений…"
                         ClearButtonVisibility="Never"
                         FontSize="13"
@@ -112,20 +112,20 @@
                         </Entry.GestureRecognizers>
                     </Entry>
                     <ImageButton x:Name="SearchClearButton" 
-                                 x:FieldModifier="protected" 
+                                 x:FieldModifier="internal" 
                                  Grid.Column="1"
                                  Style="{DynamicResource SearchBarImageButton}" 
                                  IsVisible="False" />
                     <ImageButton x:Name="SearchOptionsButton" 
-                                 x:FieldModifier="protected" 
+                                 x:FieldModifier="internal" 
                                  Grid.Column="2" 
                                  Style="{DynamicResource SearchBarImageButton}" />
                     <ImageButton x:Name="SearchModeButton" 
-                                 x:FieldModifier="protected" 
+                                 x:FieldModifier="internal" 
                                  Grid.Column="3"  
                                  Style="{DynamicResource SearchBarImageButton}" />
                     <Border x:Name="SearchAccuracyButton" 
-                            x:FieldModifier="protected" 
+                            x:FieldModifier="internal" 
                             Grid.Column="4" 
                             WidthRequest="48" 
                             HeightRequest="34" 
@@ -143,7 +143,7 @@
                               ColumnSpacing="2" 
                               VerticalOptions="Center">
                             <Image x:Name="SearchAccuracyIcon" 
-                                   x:FieldModifier="protected" 
+                                   x:FieldModifier="internal" 
                                    Grid.Column="0" 
                                    WidthRequest="17" 
                                    HeightRequest="17" 
@@ -151,7 +151,7 @@
                                    VerticalOptions="Center" 
                                    Aspect="AspectFit" />
                             <Label x:Name="SearchAccuracyValue" 
-                                   x:FieldModifier="protected" 
+                                   x:FieldModifier="internal" 
                                    Grid.Column="1" 
                                    FontSize="12" 
                                    FontAttributes="Bold" 
@@ -161,7 +161,7 @@
                         </Grid>
                     </Border>
                     <Border x:Name="SearchCaseButtonBorder" 
-                            x:FieldModifier="protected" 
+                            x:FieldModifier="internal" 
                             Grid.Column="5" 
                             WidthRequest="34" 
                             HeightRequest="34" 
@@ -176,7 +176,7 @@
                             <TapGestureRecognizer />
                         </Border.GestureRecognizers>
                         <Image x:Name="SearchCaseButton" 
-                               x:FieldModifier="protected" 
+                               x:FieldModifier="internal" 
                                WidthRequest="18" 
                                HeightRequest="18" 
                                HorizontalOptions="Center" 
@@ -187,7 +187,7 @@
             </Border>
             <HorizontalStackLayout
                 x:Name="SearchFieldsStrip" 
-                x:FieldModifier="protected"
+                x:FieldModifier="internal"
                 Grid.Row="1"
                 Spacing="5"
                 HorizontalOptions="Start"
@@ -195,25 +195,24 @@
         </Grid>
 
         <Border x:Name="ListViewportBorder" 
-                x:FieldModifier="protected" 
+                x:FieldModifier="internal" 
                 Grid.Row="3" 
-                Padding="6" 
-                Stroke="{AppThemeBinding Light={StaticResource ListBorderLight}, Dark={StaticResource ListBorderDark}}" 
-                StrokeThickness="1" 
-                BackgroundColor="{AppThemeBinding Light={StaticResource ListSurfaceLight}, Dark={StaticResource ListSurfaceDark}}">
+                Padding="0" 
+                StrokeThickness="0" 
+                BackgroundColor="Transparent">
             <ScrollView x:Name="MessagesScroll" 
-                        x:FieldModifier="protected" 
+                        x:FieldModifier="internal" 
                         VerticalOptions="Fill" 
                         BackgroundColor="Transparent">
                 <VerticalStackLayout x:Name="MessagesHost" 
-                                     x:FieldModifier="protected"
+                                     x:FieldModifier="internal"
                                      BackgroundColor="Transparent"
                                      Spacing="7"
                                      Padding="2"
                                      VerticalOptions="Start">
                     <Label
                         x:Name="EmptyStateLabel" 
-                        x:FieldModifier="protected"
+                        x:FieldModifier="internal"
                         Text="Нет сообщений"
                         HorizontalOptions="Center"
                         Margin="8,20"
@@ -227,7 +226,7 @@
         </Border>
 
         <HorizontalStackLayout x:Name="PagingFooter"
-                               x:FieldModifier="protected"
+                               x:FieldModifier="internal"
                                Grid.Row="4"
                                IsVisible="False"
                                HorizontalOptions="Center"
@@ -235,7 +234,7 @@
                                Spacing="7">
             <lottie:LottieView
                 x:Name="PreviousPageArrow"
-                x:FieldModifier="protected"
+                x:FieldModifier="internal"
                 WidthRequest="38"
                 HeightRequest="38"
                 HorizontalOptions="Center"
@@ -247,14 +246,14 @@
 
             <HorizontalStackLayout
                 x:Name="PageButtonsHost"
-                x:FieldModifier="protected"
+                x:FieldModifier="internal"
                 Spacing="3"
                 HorizontalOptions="Center"
                 VerticalOptions="Center" />
 
             <lottie:LottieView
                 x:Name="NextPageArrow"
-                x:FieldModifier="protected"
+                x:FieldModifier="internal"
                 WidthRequest="38"
                 HeightRequest="38"
                 RotationY="180"
@@ -268,7 +267,7 @@
 
         <Grid
             x:Name="PopupLayer" 
-            x:FieldModifier="protected"
+            x:FieldModifier="internal"
             Grid.RowSpan="5"
             IsVisible="False"
             ZIndex="100"
@@ -280,7 +279,7 @@
             </BoxView>
             <Border
                 x:Name="PopupPanel" 
-                x:FieldModifier="protected"
+                x:FieldModifier="internal"
                 HorizontalOptions="End"
                 VerticalOptions="Start"
                 Margin="0,38,4,4"
@@ -297,8 +296,8 @@
                 </Border.StrokeShape>
                 <ScrollView>
                     <VerticalStackLayout 
-                        x:Name="PopupContent" 
-                        x:FieldModifier="protected" 
+                        x:Name="PopupContentElement"
+                        x:FieldModifier="internal" 
                         Spacing="8" />
                 </ScrollView>
             </Border>

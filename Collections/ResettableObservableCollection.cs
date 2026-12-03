@@ -9,6 +9,10 @@ namespace CollectionLib.Collections;
 /// </summary>
 public sealed class ResettableObservableCollection<T> : ObservableCollection<T>
 {
+    /// <summary>
+    /// Replaces the complete contents and raises one Reset notification.
+    /// </summary>
+    /// <param name="items">The items that become the new collection contents.</param>
     public void ReplaceAll(IReadOnlyList<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);

@@ -204,7 +204,7 @@ public abstract partial class CollectionListView<
     /// </summary>
     protected SortKind SelectedSortKind
     {
-        get => viewController?.SelectedSortKind ?? SortKind.Merge;
+        get => viewController?.SelectedSortKind ?? SortKind.Auto;
         set => viewController?.SetSortKind(value);
     }
 
@@ -307,6 +307,7 @@ public abstract partial class CollectionListView<
     /// </summary>
     protected virtual void OnCollectionControllerStateChanged() { }
 
+    /// <inheritdoc />
     protected override void OnPagingModeChanged(PagingMode mode)
     {
         base.OnPagingModeChanged(mode);
@@ -405,6 +406,7 @@ public abstract partial class CollectionListView<
         NextPageNavigationArrow.GestureRecognizers.Add(
             new TapGestureRecognizer { Command = new Command(() => pagingController?.NextPage()) });
     }
+
     private static void ConfigurePagingArrow(LottieView arrow, LottieResourceSettings settings)
     {
         arrow.Source = settings.Source ?? string.Empty;
@@ -625,7 +627,6 @@ public abstract partial class CollectionListView<
         hasRenderedGroupedView = false;
         hasSynchronizedSortParameterOrder = false;
         hasSynchronizedGroupParameterOrder = false;
-
         viewController = current is null ? null : AttachCollectionSource(current, SortParameterValues, GroupParameterValues, SearchParameterValues);
 
         if (viewController is not null)
@@ -669,9 +670,12 @@ public abstract partial class CollectionListView<
     {
         if (MessagesHost is null || EmptyStateLabel is null) return;
 
-        foreach (View itemView in itemViews.Values)
+        if (hasRenderedGroupedView)
         {
-            if (itemView.Parent is Layout parent) parent.Remove(itemView);
+            foreach (View itemView in itemViews.Values)
+            {
+                if (itemView.Parent is Layout parent) parent.Remove(itemView);
+            }
         }
 
         MessagesHost.Children.Clear();

@@ -58,6 +58,9 @@ public abstract class CollectionViewCollection
     private SearchOptions searchOptions = new();
     private IReadOnlyList<GroupNode<TItem, TGroupParameter>> groups = Array.Empty<GroupNode<TItem, TGroupParameter>>();
 
+    /// <summary>
+    /// Disables per-mutation sorting because this view controller owns the ordered refresh pipeline.
+    /// </summary>
     protected override bool AutoSortOnMutation => false;
 
     /// <summary>

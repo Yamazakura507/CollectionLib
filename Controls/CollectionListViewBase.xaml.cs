@@ -30,10 +30,30 @@ public abstract partial class CollectionListViewBase : ContentView
     private INotifyCollectionChanged? observedFilteredItems;
     private INotifyPropertyChanged? observedSourceProperties;
 
+    /// <summary>
+    /// Gets the previous-page animation control for derived list views.
+    /// </summary>
     protected LottieView PreviousPageNavigationArrow => PreviousPageArrow;
+
+    /// <summary>
+    /// Gets the next-page animation control for derived list views.
+    /// </summary>
     protected LottieView NextPageNavigationArrow => NextPageArrow;
+
+    /// <summary>
+    /// Gets the container that hosts page-number controls.
+    /// </summary>
     protected HorizontalStackLayout PageNumbersContainer => PageButtonsHost;
+
+    /// <summary>
+    /// Gets the pagination footer container.
+    /// </summary>
     protected HorizontalStackLayout PagingFooterContainer => PagingFooter;
+
+    /// <summary>
+    /// Gets the content container for the shared popup.
+    /// </summary>
+    protected VerticalStackLayout PopupContent => PopupContentElement;
 
     /// <summary>
     /// Gets a theme-aware foreground color for popup text.
@@ -213,8 +233,7 @@ public abstract partial class CollectionListViewBase : ContentView
         string stateKey = string.Concat(parentKey, "/", group.Parameter, ":", valueKey);
         bool isExpanded = !groupExpansionStates.TryGetValue(stateKey, out bool savedExpansion) || savedExpansion;
         view.ChildrenHost.IsVisible = isExpanded;
-
-        view.TitleLabel.Text = $"{getParameterName(group.Parameter)}: {formatGroupValue(group.Parameter, group.Value)}  ·  {group.TotalItemCount}";
+        view.TitleLabel.Text = $"{formatGroupValue(group.Parameter, group.Value)}  ·  {group.TotalItemCount}";
         view.Chevron.Source = getChevron(isExpanded);
 
         foreach (GroupNode<TItem, TParameter> nested in group.Children)
@@ -342,6 +361,10 @@ public abstract partial class CollectionListViewBase : ContentView
     /// </summary>
     protected virtual void OnCollectionSourcePropertyChanged(PropertyChangedEventArgs e) { }
 
+    /// <summary>
+    /// Shows a search panel without allocating an animation timeline.
+    /// </summary>
+    /// <param name="panel">The panel to reveal.</param>
     protected ValueTask ShowSearchPanelEffectAsync(VisualElement panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
@@ -352,6 +375,10 @@ public abstract partial class CollectionListViewBase : ContentView
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// Hides a search panel without allocating an animation timeline.
+    /// </summary>
+    /// <param name="panel">The panel to hide.</param>
     protected ValueTask HideSearchPanelEffectAsync(VisualElement panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
@@ -362,6 +389,12 @@ public abstract partial class CollectionListViewBase : ContentView
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// Toggles a grouped-items container and optionally reports its expanded state.
+    /// </summary>
+    /// <param name="children">The container whose visibility is toggled.</param>
+    /// <param name="onExpandedChanged">Optional callback invoked with the new state.</param>
+    /// <returns>The new expanded state.</returns>
     protected ValueTask<bool?> ToggleGroupChildrenEffectAsync(VisualElement children, Action<bool>? onExpandedChanged = null)
     {
         ArgumentNullException.ThrowIfNull(children);
